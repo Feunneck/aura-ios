@@ -117,6 +117,7 @@ final class Magasin {
         if ProcessInfo.processInfo.arguments.contains("-demo") { await ouvrirDemo(); return }
         guard let compte = Coffre.lire() else { return }
         if reglages.stringArray(forKey: "empreinte") == nil { reglages.set(Self.empreinte(compte), forKey: "empreinte") }
+        if reglages.bool(forKey: "fournisseurADire") { nouveauFournisseur = true }
         await ouvrirCache(SourceXtream(compte: compte))
     }
     /// L'accueil d'abord, avec ce qu'il montrait la dernière fois ; le reste arrive derrière.
@@ -140,8 +141,21 @@ final class Magasin {
         await Reseau.partage.attendre()
         if Date.now.timeIntervalSince(catalogue.date) > delaiCatalogue { await actualiser() }
         else if tendances.isEmpty { await chargerTendances() }
-        if infos == nil, let i = try? await source?.infos() { infos = i }
+        if infos == nil || compteEnPanne || (infos?.expiration?.timeIntervalSinceNow ?? .infinity) < 7 * 86400 { await relireCompte() }
         await actualiserGuide()
+    }
+    @ObservationIgnored private var compteEnPanne = false
+    /// Un abonnement terminé doit se voir dès l'accueil, même quand les listes viennent du cache.
+    private func relireCompte() async {
+        guard let source else { return }
+        let compte = abonnement
+        do {
+            let i = try await source.infos()
+            guard compte == abonnement else { return }
+            infos = i; if compteEnPanne { compteEnPanne = false; erreur = nil }
+        } catch let e as ErreurAura {
+            switch e { case .compteInactif, .identifiants: if compte == abonnement { compteEnPanne = true; erreur = e.localizedDescription }; default: break }
+        } catch {}
     }
     func connecter(_ compte: Compte) async throws {
         installer(compte, try await SourceXtream(compte: compte).infos())
@@ -151,7 +165,9 @@ final class Magasin {
     private func installer(_ compte: Compte, _ i: InfosCompte, demander: Bool = true) {
         let avant = reglages.stringArray(forKey: "empreinte") ?? [], neuf = Self.empreinte(compte)
         // Même serveur ou même nom : un renouvellement. Les deux changent : un autre fournisseur, donc d'autres numéros.
-        if demander, avant.count == 2, avant[0] != neuf[0], avant[1] != neuf[1], ["favoris", "liste"].contains(where: { reglages.array(forKey: $0)?.isEmpty == false }) || reglages.data(forKey: "reprises") != nil { nouveauFournisseur = true }
+        let autre = avant.count == 2 && avant[0] != neuf[0] && avant[1] != neuf[1]
+        if autre { autreFournisseur() }
+        if autre, demander, ["favoris", "liste"].contains(where: { reglages.array(forKey: $0)?.isEmpty == false }) || (reglages.data(forKey: "reprises")?.count ?? 0) > 2 { nouveauFournisseur = true }
         reglages.set(neuf, forKey: "empreinte")
         Coffre.ranger(compte)
         effacerCache()
@@ -160,10 +176,13 @@ final class Magasin {
     }
     /// Rien de lisible : seulement de quoi reconnaître un changement.
     static func empreinte(_ c: Compte) -> [String] { [c.serveur.host ?? "", c.utilisateur].map { SHA256.hash(data: Data($0.lowercased().utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() } }
-    var nouveauFournisseur = false
+    /// Gardé jusqu'à la réponse, même si l'appli est fermée entre-temps.
+    var nouveauFournisseur = false { didSet { reglages.set(nouveauFournisseur, forKey: "fournisseurADire") } }
+    @ObservationIgnored var autreFournisseur: () -> Void = {}
     func repartirDeZero() async {
         await ecriture?.value
-        for k in Self.clesCompte { reglages.removeObject(forKey: k) }
+        // Sans la mémoire de l'échange, la TV n'y voit pas des retraits faits ici.
+        for k in Self.clesCompte + ["echange"] { reglages.removeObject(forKey: k) }
         relire()
     }
     /// Vit ici et non dans l'écran : restaurer un compte remplace l'écran qui l'a demandé.
@@ -628,7 +647,7 @@ final class Magasin {
     func noter(_ m: Media, _ position: Double, _ duree: Double) {
         // Moins d'une demi-minute : c'était un coup d'œil, pas une vraie lecture.
         // Une lecture qui s'arrête après la déconnexion écraserait l'historique conservé.
-        guard connecte, m.retientPosition, duree > 60, position > 30 || reprises[m.id] != nil else { return }
+        guard connecte, !m.id.hasPrefix(Telecharge.ancien), m.retientPosition, duree > 60, position > 30 || reprises[m.id] != nil else { return }
         var r = Reprise(position: position, duree: duree, date: .now)
         switch m.contexte {
         case .film(let f, _): r.film = f.id
@@ -731,7 +750,9 @@ final class Magasin {
     }
     /// Le fichier gardé sur l'iPhone passe devant : il marche dans l'avion et n'occupe pas l'abonnement.
     private func telecharge(_ cles: [String]) -> [Flux] {
-        guard let u = cles.lazy.compactMap(fichierLocal).first else { return [] }
+        cles.lazy.compactMap(fichierLocal).first.map(Self.locaux) ?? []
+    }
+    static func locaux(_ u: URL) -> [Flux] {
         let f = Flux.format(u.pathExtension), vlc = Flux(url: u, moteur: .vlc, format: f)
         return f == .mp4 ? [Flux(url: u, moteur: .natif, format: f), vlc] : [vlc]
     }

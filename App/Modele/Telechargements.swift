@@ -4,7 +4,9 @@ import Observation
 /// Un film ou un épisode gardé sur l'iPhone. L'adresse n'y figure pas : elle contient les identifiants.
 struct Telecharge: Codable, Identifiable, Hashable, Sendable {
     enum Etat: String, Codable, Sendable { case attente, encours, pause, fini, erreur }
-    let id: String
+    /// Film gardé d'un autre fournisseur : son numéro désigne un autre titre ici.
+    static let ancien = "ancien-"
+    var id: String
     let titre: String
     let sousTitre: String
     let image: String?
@@ -12,7 +14,7 @@ struct Telecharge: Codable, Identifiable, Hashable, Sendable {
     var version: Version?
     var serie: Serie?
     var episode: Episode?
-    let fichier: String
+    var fichier: String
     var octets: Int64 = 0
     var total: Int64 = 0
     var etat = Etat.attente
@@ -84,6 +86,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         guard trouver(m.id) == nil, let f = m.flux.first(where: { !$0.url.isFileURL }) else { return }
         let nom = String(m.id.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "-" }.suffix(90))
         var t = Telecharge(id: m.id, titre: m.titre, sousTitre: m.sousTitre, image: m.image, fichier: nom + "." + (f.url.pathExtension.isEmpty ? "mp4" : f.url.pathExtension))
+        if liste.contains(where: { $0.fichier == t.fichier }) { t.fichier = String(UUID().uuidString.prefix(8)) + "-" + t.fichier }
         switch m.contexte {
         case .film(let f, let v): t.film = f; t.version = v
         case .episode(let s, let e, _): t.serie = s; t.episode = e
@@ -142,6 +145,11 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         tache = t
         changer(x.id) { $0.etat = .encours; $0.motif = nil }
         t.resume()
+    }
+    /// Un autre fournisseur : ses numéros de films ne sont pas les mêmes. Les fichiers restent, sans se confondre avec les siens.
+    func archiver() {
+        for i in liste.indices where liste[i].film != nil && !liste[i].id.hasPrefix(Telecharge.ancien) { liste[i].id = Telecharge.ancien + String(UUID().uuidString.prefix(8)) + "-" + liste[i].id }
+        enregistrer()
     }
     /// Déconnexion : ce qui est inachevé garde l'adresse du serveur, identifiants compris. On efface tout sauf les films déjà complets.
     func oublier() {

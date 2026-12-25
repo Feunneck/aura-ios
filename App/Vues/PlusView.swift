@@ -83,7 +83,8 @@ struct TelechargementsView: View {
     }
     private func lire(_ x: Telecharge) {
         let j = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)
-        if let f = x.film { j.film(f, x.version) }
+        if x.id.hasPrefix(Telecharge.ancien), let f = x.film, let v = x.version, let u = telechargements.local(x.id) { j.fichier(Media(id: x.id, titre: x.titre, sousTitre: x.sousTitre, image: x.image, contexte: .film(f, v), flux: Magasin.locaux(u))) }
+        else if let f = x.film { j.film(f, x.version) }
         else if let s = x.serie, let e = x.episode {
             // La suite, ce sont les autres épisodes gardés sur l'iPhone, si le serveur n'est pas joignable.
             let l = telechargements.liste.compactMap { $0.serie?.id == s.id && $0.etat == .fini ? $0.episode : nil }.sorted { ($0.saison, $0.numero) < ($1.saison, $1.numero) }

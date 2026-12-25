@@ -49,11 +49,13 @@ struct FicheView: View {
         .toolbar { ToolbarItem(placement: .principal) { Text(oeuvre.titre).font(.headline).lineLimit(1).opacity(defile ? 1 : 0).accessibilityHidden(!defile) } }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) } }
         .task { await charger() }
-        .task { await enrichir() }
+        .task(id: Reseau.partage.enLigne) { await enrichir() }
         .accessibilityIdentifier("fiche")
     }
     private func enrichir() async {
         guard let t = magasin.tmdb, let r = oeuvre.tmdb, tmdb == nil, let f = await t.fiche(r) else { return }
+        // Au lancement, seule la tranche de l'accueil est connue : on attend le catalogue entier.
+        await magasin.attendreTout()
         let l = magasin.oeuvres(f.proches).filter { $0.id != oeuvre.id }
         withAnimation(.easeOut(duration: 0.3)) { tmdb = f; proches = Array(l.prefix(18)) }
         if let s = f.saga { saga = magasin.oeuvres(await t.saga(s)).filter { $0.id != oeuvre.id } }
@@ -273,7 +275,7 @@ struct PersonneView: View {
             }.padding(.vertical, 20)
         }
         .barrePleine()
-        .task { if let t = magasin.tmdb { oeuvres = magasin.oeuvres(await t.filmographie(personne.id)) } else { oeuvres = [] } }
+        .task(id: Reseau.partage.enLigne) { await magasin.attendreTout(); if let t = magasin.tmdb { oeuvres = magasin.oeuvres(await t.filmographie(personne.id)) } else { oeuvres = [] } }
     }
 }
 

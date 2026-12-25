@@ -155,7 +155,7 @@ enum Lecture {
         guard let racine = json as? [String: Any], let u = racine["user_info"] as? [String: Any] else { throw ErreurAura.reponse }
         guard entier(u["auth"]) != 0 else { throw ErreurAura.identifiants }
         if let etat = texte(u["status"]), etat.lowercased() != "active" { throw ErreurAura.compteInactif(etat) }
-        return InfosCompte(expiration: entier(u["exp_date"]).map { Date(timeIntervalSince1970: Double($0)) },
+        return InfosCompte(expiration: entier(u["exp_date"]).flatMap { $0 <= 0 ? nil : Date(timeIntervalSince1970: Double($0)) },
                            connexionsMax: entier(u["max_connections"]), connexionsActives: entier(u["active_cons"]),
                            formats: (u["allowed_output_formats"] as? [Any])?.compactMap { texte($0)?.lowercased() } ?? [],
                            fuseau: texte((racine["server_info"] as? [String: Any])?["timezone"]))

@@ -200,7 +200,7 @@ struct GrilleView: View {
     @Environment(Magasin.self) private var magasin
     @AppStorage private var tri: TriOeuvres
     @State private var filtre: FiltreOeuvres = []
-    init(type: TypeContenu, rayon: String) { self.type = type; self.rayon = rayon; _tri = AppStorage(wrappedValue: .ajout, "tri." + type.rawValue) }
+    init(type: TypeContenu, rayon: String) { self.type = type; self.rayon = rayon; _tri = AppStorage(wrappedValue: .ajout, "tri-" + type.rawValue) }
     var body: some View {
         let v = magasin.vitrine
         let nom = (type == .films ? v.films.first { $0.id == rayon }?.categorie : v.series.first { $0.id == rayon }?.categorie)?.nom ?? ""

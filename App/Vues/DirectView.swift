@@ -190,7 +190,7 @@ struct ChaineView: View {
                             Text(poste.nom).font(.title2.weight(.heavy)).lineLimit(2)
                             HStack(spacing: 5) { ForEach(poste.qualites, id: \.self) { Etiquette(texte: $0) } }
                         }
-                        Spacer()
+                        Spacer(minLength: 34)
                     }.padding(.bottom, 16)
                     HStack(spacing: 10) {
                         BoutonLecture(texte: "Regarder") { fermer(); apres { $0.poste(poste) } }
@@ -218,6 +218,11 @@ struct ChaineView: View {
                     if let p = duJourAvant() { defile.scrollTo(p, anchor: .center) }
                 }
             }
+        }
+        // La grille s'ouvre sur l'heure en cours : glisser la fait défiler, ce bouton la ferme.
+        .overlay(alignment: .topTrailing) {
+            Button { fermer() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(Color.carte, in: Circle()).overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1) }.frame(width: 48, height: 48).contentShape(Rectangle()) }
+                .buttonStyle(Enfonce()).padding(.top, 10).padding(.trailing, 8).accessibilityLabel("Fermer").accessibilityIdentifier("fermer-fiche")
         }
         .background { FondAura() }.presentationDetents([.large]).presentationDragIndicator(.visible)
     }

@@ -8,7 +8,7 @@ struct CatalogueView: View {
     @AppStorage private var tri: TriOeuvres
     @State private var filtre: FiltreOeuvres = []
     @State private var choisir = false
-    init(type: TypeContenu) { self.type = type; _tri = AppStorage(wrappedValue: .ajout, "tri." + type.rawValue) }
+    init(type: TypeContenu) { self.type = type; _tri = AppStorage(wrappedValue: .ajout, "tri-" + type.rawValue) }
 
     private var categories: [Categorie] { type == .films ? magasin.vitrine.films.map(\.categorie) : magasin.vitrine.series.map(\.categorie) }
     var body: some View {
@@ -121,7 +121,9 @@ struct RechercheView: View {
     private enum Genre: String, CaseIterable { case tout = "Tout", chaines = "Chaînes", films = "Films", series = "Séries" }
     @State private var emissions: [Magasin.Emission] = []
     @State private var fiche: Poste?
-    @State private var personnes: [Tmdb.Personne] = []
+    @State private var trouvees: (texte: String, liste: [Tmdb.Personne]) = ("", [])
+    /// Jamais les acteurs de la frappe précédente.
+    private var personnes: [Tmdb.Personne] { trouvees.texte == texte ? trouvees.liste : [] }
 
     var body: some View {
         ScrollView {
@@ -173,11 +175,11 @@ struct RechercheView: View {
             let e = await magasin.chercherEmissions(t)
             if !Task.isCancelled { emissions = e }
             // Un nom de personne demande au moins trois lettres, et une pause dans la frappe.
-            guard let tmdb = magasin.tmdb, t.trimmingCharacters(in: .whitespaces).count >= 3 else { personnes = []; return }
+            guard let tmdb = magasin.tmdb, t.trimmingCharacters(in: .whitespaces).count >= 3 else { return }
             try? await Task.sleep(for: .milliseconds(300))
             guard !Task.isCancelled else { return }
             let g = await tmdb.personnes(t)
-            if !Task.isCancelled { personnes = g }
+            if !Task.isCancelled { trouvees = (t, g) }
         }
         .sheet(item: $fiche) { ChaineView(poste: $0) }
     }

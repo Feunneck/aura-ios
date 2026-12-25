@@ -68,6 +68,7 @@ struct AuraApp: App {
                 diffusion.brancher()
                 Enregistreur.nettoyer()
                 magasin.fichierLocal = { telechargements.local($0) }
+                magasin.autreFournisseur = { telechargements.archiver() }
                 telechargements.adresse = { magasin.adresse($0) }
                 lecteur.avantReseau = { telechargements.bloquer(true) }
                 lecteur.diagnostiquer = { await magasin.occupation() }
@@ -190,6 +191,7 @@ struct AuraApp: App {
 /// Lance une lecture au bon endroit : sur la télé si elle est connectée, sinon sur l'iPhone.
 @MainActor struct Jouer {
     let magasin: Magasin, lecteur: Lecteur, diffusion: Diffusion
+    func fichier(_ m: Media) { media(m) }
     private func media(_ m: Media, _ position: Double = 0, reduit: Bool = false, relancer: Bool = false) {
         // Déjà en cours en petit : on l'agrandit, sans couper la connexion ni revenir en arrière.
         if !diffusion.connecte, !relancer, !reduit, lecteur.mini, lecteur.media?.id == m.id, lecteur.enLecture || lecteur.etat == .attente { lecteur.presente = true; return }

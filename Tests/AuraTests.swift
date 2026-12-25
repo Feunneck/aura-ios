@@ -122,6 +122,14 @@ final class AuraTests: XCTestCase {
         XCTAssertEqual(c("http://a.test:80", "Moi"), c("A.test:8080", "moi")); XCTAssertNotEqual(c("a.test", "moi")[1], c("a.test", "toi")[1]); XCTAssertEqual(c("a.test", "moi")[0], c("a.test", "toi")[0])
         XCTAssertFalse(c("a.test", "moi").joined().contains("moi"))
     }
+    /// Changer de fournisseur : les anciens films gardés ne prennent pas la place des nouveaux.
+    @MainActor func testAutreFournisseur() async throws {
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d, configuration: .ephemeral), f = m.vitrine.filmsRecents[0]
+        t.ajouter(m.media(f)); XCTAssertEqual(t.cle(f), t.liste[0].id)
+        t.archiver(); XCTAssertNil(t.cle(f)); XCTAssertEqual(t.liste.count, 1); t.archiver(); XCTAssertEqual(t.liste[0].id.components(separatedBy: Telecharge.ancien).count, 2)
+        t.ajouter(m.media(f)); XCTAssertEqual(t.liste.count, 2); XCTAssertNotEqual(t.liste[0].fichier, t.liste[1].fichier); XCTAssertNotNil(t.cle(f))
+    }
     /// Vu et entamé se lisent sur les affiches ; marquer comme vu vaut pour toutes les versions.
     @MainActor func testVus() async throws {
         let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
