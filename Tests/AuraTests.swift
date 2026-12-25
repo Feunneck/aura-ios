@@ -117,6 +117,11 @@ final class AuraTests: XCTestCase {
         m.deconnecter(); m.noter(x, 600, 5000); await m.finirEcritures()
         XCTAssertTrue(m.reprises.isEmpty); XCTAssertTrue(d.dictionaryRepresentation().keys.filter { $0.contains("reprises") }.isEmpty)
     }
+    @MainActor func testEmpreinte() {
+        func c(_ h: String, _ u: String) -> [String] { Magasin.empreinte(Compte(saisie: h, utilisateur: u, motDePasse: "x")!) }
+        XCTAssertEqual(c("http://a.test:80", "Moi"), c("A.test:8080", "moi")); XCTAssertNotEqual(c("a.test", "moi")[1], c("a.test", "toi")[1]); XCTAssertEqual(c("a.test", "moi")[0], c("a.test", "toi")[0])
+        XCTAssertFalse(c("a.test", "moi").joined().contains("moi"))
+    }
     /// Vu et entamé se lisent sur les affiches ; marquer comme vu vaut pour toutes les versions.
     @MainActor func testVus() async throws {
         let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()

@@ -19,6 +19,8 @@ struct FicheView: View {
     private var d: Details { details ?? magasin.detailsConnus(oeuvre) ?? Details() }
     @State private var tmdb: Tmdb.Fiche?
     @State private var saga: [Oeuvre] = []
+    @State private var proches: [Oeuvre] = []
+    @State private var toute = false
     private var resume: String { if let t = tmdb?.resume, !t.isEmpty { t } else if !d.resume.isEmpty { d.resume } else if case .serie(let s) = oeuvre { s.resume } else { "" } }
 
     var body: some View {
@@ -35,7 +37,7 @@ struct FicheView: View {
                 equipe
                 if case .serie(let s) = oeuvre { episodes(s) }
                 RangeeOeuvres(titre: tmdb?.nomSaga ?? "La saga", oeuvres: saga)
-                RangeeOeuvres(titre: "Dans le même rayon", oeuvres: voisins).padding(.top, 6)
+                RangeeOeuvres(titre: proches.count >= 4 ? "Tu aimeras aussi" : "Dans le même rayon", oeuvres: proches.count >= 4 ? proches : voisins).padding(.top, 6)
             }.padding(.bottom, 32)
         }
         .ignoresSafeArea(edges: .top).scrollIndicators(.hidden)
@@ -52,7 +54,8 @@ struct FicheView: View {
     }
     private func enrichir() async {
         guard let t = magasin.tmdb, let r = oeuvre.tmdb, tmdb == nil, let f = await t.fiche(r) else { return }
-        withAnimation(.easeOut(duration: 0.3)) { tmdb = f }
+        let l = magasin.oeuvres(f.proches).filter { $0.id != oeuvre.id }
+        withAnimation(.easeOut(duration: 0.3)) { tmdb = f; proches = Array(l.prefix(18)) }
         if let s = f.saga { saga = magasin.oeuvres(await t.saga(s)).filter { $0.id != oeuvre.id } }
     }
     /// Langue et qualité : un appui change la version, retenue pour la prochaine fois.
@@ -112,7 +115,7 @@ struct FicheView: View {
             switch oeuvre {
             case .film(let f):
                 let r = magasin.reprise(film: f)
-                BoutonLecture(texte: r == nil ? "Lecture" : "Reprendre à \(Int(r!.position).horloge)") { jouer.film(f) }.accessibilityIdentifier("lecture")
+                BoutonLecture(texte: r == nil ? (magasin.vus.contains(oeuvre.id) ? "Revoir" : "Lecture") : "Reprendre à \(Int(r!.position).horloge)") { jouer.film(f) }.accessibilityIdentifier("lecture")
                 if let r { HStack(spacing: 10) { Barre(valeur: r.avancement); Text("Reste \(Int(r.duree - r.position).dureeLisible)").font(.caption).foregroundStyle(.secondary).fixedSize() } }
             case .serie(let s):
                 if let (e, texte) = prochain(s) { BoutonLecture(texte: texte) { jouer.episode(s, e, d.episodes) }.accessibilityIdentifier("lecture") }
@@ -125,6 +128,7 @@ struct FicheView: View {
                 if case .film(let f) = oeuvre { BoutonTelecharger(id: telechargements.cle(f) ?? f.cleListe) { telechargements.ajouter(magasin.media(f)) } }
                 if let u = bandeAnnonce { rond("play.rectangle", "Bande-annonce") { ouvrir(u) } }
                 if case .film(let f) = oeuvre, magasin.reprise(film: f) != nil { rond("arrow.counterclockwise", "Du début") { jouer.film(f, debut: true) } }
+                else if case .film(let f) = oeuvre { let vu = magasin.vus.contains(oeuvre.id); rond(vu ? "eye.fill" : "eye", vu ? "Déjà vu" : "Marquer vu") { magasin.marquerVu(f, !vu) }.accessibilityIdentifier("vu") }
             }
         }
     }
@@ -154,13 +158,7 @@ struct FicheView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 14) {
                         ForEach(gens) { p in
-                            NavigationLink(value: Etape.personne(p)) {
-                                VStack(spacing: 6) {
-                                    Affiche(image: p.photo, titre: "", graine: p.id, cote: 92, titreVisible: false).frame(width: 82, height: 82).clipShape(Circle())
-                                    Text(p.nom).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
-                                    Text(p.role).font(.caption2).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
-                                }.frame(width: 90).foregroundStyle(.white)
-                            }.buttonStyle(Enfonce())
+                            PortraitPersonne(personne: p)
                         }
                     }.padding(.horizontal, 18)
                 }.scrollIndicators(.hidden)
@@ -188,7 +186,15 @@ struct FicheView: View {
         let saisons = d.saisons, n = saison ?? saisons.first ?? 1
         if !saisons.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Épisodes").titreSection().padding(.horizontal, 18)
+                HStack {
+                    Text("Épisodes").titreSection()
+                    Spacer()
+                    let l = d.episodes.filter { $0.saison == n && !telechargements.cles.contains(s.cleEpisode($0.saison, $0.numero)) }
+                    if !l.isEmpty {
+                        Button { toute = true } label: { Label("Saison", systemImage: "arrow.down.to.line").font(.subheadline.weight(.semibold)).foregroundStyle(.white.opacity(0.75)).frame(minHeight: 44) }.accessibilityLabel("Télécharger la saison").accessibilityIdentifier("saison-entiere")
+                            .confirmationDialog("Télécharger \(l.count > 1 ? "les \(l.count) épisodes" : "l'épisode") de \(n == 0 ? "ces bonus" : "la saison \(n)") ?", isPresented: $toute, titleVisibility: .visible) { Button("Télécharger") { for e in l { telechargements.ajouter(magasin.media(s, e, d.episodes)) } } }
+                    }
+                }.padding(.horizontal, 18)
                 if saisons.count > 1 {
                     RangeeFiltres(actif: n, marge: 18) { ForEach(saisons, id: \.self) { x in Pastille(texte: x == 0 ? "Bonus" : "Saison \(x)", active: x == n) { withAnimation(.snappy) { saison = x } }.id(x) } }
                 }
@@ -198,7 +204,8 @@ struct FicheView: View {
     }
     private func ligne(_ s: Serie, _ e: Episode) -> some View {
         let r = magasin.reprise(s, e)
-        return Button { jouer.episode(s, e, d.episodes) } label: {
+        return HStack(alignment: .top, spacing: 2) {
+        Button { jouer.episode(s, e, d.episodes) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 13) {
                     Affiche(image: e.image ?? s.fond, titre: "", graine: e.id, cote: 150, titreVisible: false).frame(width: 134, height: 76)
@@ -210,7 +217,6 @@ struct FicheView: View {
                         if let t = e.duree { Text(t.dureeLisible).font(.caption).foregroundStyle(.white.opacity(0.55)) }
                     }
                     Spacer(minLength: 0)
-                    if telechargements.cles.contains(s.cleEpisode(e.saison, e.numero)) { BoutonTelecharger(id: s.cleEpisode(e.saison, e.numero), lancer: {}, petit: true) }
                 }
                 if !e.resume.isEmpty { Text(e.resume).font(.footnote).foregroundStyle(.white.opacity(0.62)).lineLimit(2).multilineTextAlignment(.leading) }
             }.foregroundStyle(.white).opacity(r?.terminee == true ? 0.6 : 1).contentShape(Rectangle())
@@ -222,6 +228,8 @@ struct FicheView: View {
             Button(r?.terminee == true ? "Marquer comme non vu" : "Marquer comme vu", systemImage: "eye") { magasin.marquerVu([e], s, r?.terminee != true, parmi: d.episodes) }
             Button("Marquer vu jusqu'ici", systemImage: "eye.fill") { magasin.marquerVu(d.episodes.filter { $0.saison > 0 && ($0.saison, $0.numero) <= (e.saison, e.numero) }, s, true, parmi: d.episodes) }
             Button("Marquer la saison \(e.saison) comme vue", systemImage: "checkmark.rectangle.stack") { magasin.marquerVu(d.episodes.filter { $0.saison == e.saison }, s, true, parmi: d.episodes) }
+        }
+        BoutonTelecharger(id: s.cleEpisode(e.saison, e.numero), lancer: { telechargements.ajouter(magasin.media(s, e, d.episodes)) }, petit: true).padding(.top, 16)
         }
     }
 }
@@ -237,6 +245,18 @@ private struct LogoTitre: View {
     }
 }
 
+struct PortraitPersonne: View {
+    let personne: Tmdb.Personne
+    var body: some View {
+        NavigationLink(value: Etape.personne(personne)) {
+            VStack(spacing: 6) {
+                Affiche(image: personne.photo, titre: "", graine: personne.id, cote: 92, titreVisible: false).frame(width: 82, height: 82).clipShape(Circle())
+                Text(personne.nom).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+                Text(personne.role).font(.caption2).foregroundStyle(.white.opacity(0.55)).lineLimit(1)
+            }.frame(width: 90).foregroundStyle(.white)
+        }.buttonStyle(Enfonce())
+    }
+}
 struct PersonneView: View {
     let personne: Tmdb.Personne
     @Environment(Magasin.self) private var magasin
@@ -252,7 +272,7 @@ struct PersonneView: View {
                 } else { ProgressView().padding(40) }
             }.padding(.vertical, 20)
         }
-        .navigationBarTitleDisplayMode(.inline)
+        .barrePleine()
         .task { if let t = magasin.tmdb { oeuvres = magasin.oeuvres(await t.filmographie(personne.id)) } else { oeuvres = [] } }
     }
 }

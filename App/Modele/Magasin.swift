@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 import SwiftUI
@@ -115,6 +116,7 @@ final class Magasin {
     func demarrer() async {
         if ProcessInfo.processInfo.arguments.contains("-demo") { await ouvrirDemo(); return }
         guard let compte = Coffre.lire() else { return }
+        if reglages.stringArray(forKey: "empreinte") == nil { reglages.set(Self.empreinte(compte), forKey: "empreinte") }
         await ouvrirCache(SourceXtream(compte: compte))
     }
     /// L'accueil d'abord, avec ce qu'il montrait la dernière fois ; le reste arrive derrière.
@@ -146,11 +148,23 @@ final class Magasin {
         await actualiser()
     }
     /// Le serveur a dit oui : à partir d'ici, plus rien ne peut échouer.
-    private func installer(_ compte: Compte, _ i: InfosCompte) {
+    private func installer(_ compte: Compte, _ i: InfosCompte, demander: Bool = true) {
+        let avant = reglages.stringArray(forKey: "empreinte") ?? [], neuf = Self.empreinte(compte)
+        // Même serveur ou même nom : un renouvellement. Les deux changent : un autre fournisseur, donc d'autres numéros.
+        if demander, avant.count == 2, avant[0] != neuf[0], avant[1] != neuf[1], ["favoris", "liste"].contains(where: { reglages.array(forKey: $0)?.isEmpty == false }) || reglages.data(forKey: "reprises") != nil { nouveauFournisseur = true }
+        reglages.set(neuf, forKey: "empreinte")
         Coffre.ranger(compte)
         effacerCache()
         infos = i
         brancher(SourceXtream(compte: compte), demo: false)
+    }
+    /// Rien de lisible : seulement de quoi reconnaître un changement.
+    static func empreinte(_ c: Compte) -> [String] { [c.serveur.host ?? "", c.utilisateur].map { SHA256.hash(data: Data($0.lowercased().utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() } }
+    var nouveauFournisseur = false
+    func repartirDeZero() async {
+        await ecriture?.value
+        for k in Self.clesCompte { reglages.removeObject(forKey: k) }
+        relire()
     }
     /// Vit ici et non dans l'écran : restaurer un compte remplace l'écran qui l'a demandé.
     private(set) var restauration = false
@@ -168,8 +182,10 @@ final class Magasin {
     }
     /// La phrase à montrer si tous les écrans de l'abonnement sont pris.
     func occupation() async -> String? {
-        guard !demo, let i = try? await source?.infos() else { return nil }
-        return Self.occupation(i)
+        guard !demo, let source else { return nil }
+        do { return Self.occupation(try await source.infos()) }
+        catch let e as ErreurAura { if case .compteInactif = e { return e.localizedDescription }; return e == .identifiants ? e.localizedDescription : nil }
+        catch { return nil }
     }
     nonisolated static func occupation(_ i: InfosCompte) -> String? {
         guard let a = i.connexionsActives, let m = i.connexionsMax, m > 0, a >= m else { return nil }
@@ -598,7 +614,7 @@ final class Magasin {
         if neuf != nil { for k in Self.clesCompte { reglages.removeObject(forKey: k) } }
         for (k, v) in d["cles"] as? [String: String] ?? [:] where Self.services.contains(k) { Coffre.secret(k, v) }
         appliquer(d)
-        if let (c, i) = neuf { installer(c, i) } else { relire() }
+        if let (c, i) = neuf { installer(c, i, demander: false) } else { relire() }
         return .bon
     }
 

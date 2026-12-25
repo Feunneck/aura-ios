@@ -25,7 +25,7 @@ struct ChoixRayon: View {
             .scrollContentBackground(.hidden).background { FondAura() }.navigationTitle(titre).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Fermer") { fermer() } } }
         }
-        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
+        .presentationDetents([.large]).presentationDragIndicator(.visible)
         .onAppear { derniers = UserDefaults.standard.stringArray(forKey: "rayons." + memoire) ?? [] }
     }
     private func ligne(_ x: Ligne, _ prefixe: String) -> some View {

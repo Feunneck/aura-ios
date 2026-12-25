@@ -115,6 +115,7 @@ struct CarteOeuvre: View {
     var largeur: CGFloat? = 122
     /// Année et note sous l'affiche, pour départager des titres proches.
     var legende = false
+    @Environment(Magasin.self) private var magasin
     private var depuis: String { rayon + "/" + oeuvre.id }
 
     var body: some View {
@@ -142,7 +143,7 @@ struct CarteOeuvre: View {
                 .overlay { Repere(oeuvre: oeuvre) }
         }
         .buttonStyle(Enfonce()).modifier(SourceZoom(id: depuis))
-        .accessibilityLabel([oeuvre.titre, oeuvre.estSerie ? "série" : "film", oeuvre.annee.map(String.init)].compactMap { $0 }.joined(separator: ", ")).accessibilityIdentifier(oeuvre.id)
+        .accessibilityLabel([oeuvre.titre, oeuvre.estSerie ? "série" : "film", oeuvre.annee.map(String.init)].compactMap { $0 }.joined(separator: ", ")).accessibilityValue(magasin.vus.contains(oeuvre.id) ? "Déjà vu" : magasin.entames[oeuvre.id] != nil ? "Commencé" : "").accessibilityIdentifier(oeuvre.id)
         .contextMenu { MenuListe(oeuvre: oeuvre) }
     }
 }
@@ -197,11 +198,15 @@ struct GrilleView: View {
     let type: TypeContenu
     let rayon: String
     @Environment(Magasin.self) private var magasin
+    @AppStorage private var tri: TriOeuvres
+    @State private var filtre: FiltreOeuvres = []
+    init(type: TypeContenu, rayon: String) { self.type = type; self.rayon = rayon; _tri = AppStorage(wrappedValue: .ajout, "tri." + type.rawValue) }
     var body: some View {
         let v = magasin.vitrine
         let nom = (type == .films ? v.films.first { $0.id == rayon }?.categorie : v.series.first { $0.id == rayon }?.categorie)?.nom ?? ""
-        ScrollView { GrilleOeuvres(oeuvres: v.oeuvres(type, rayon), rayon: "grille-" + rayon).padding(.horizontal, 14).padding(.bottom, 24) }
-            .navigationTitle(nom).navigationBarTitleDisplayMode(.inline)
+        ScrollView { GrilleTriee(type: type, rayon: rayon, prefixe: "grille-", tri: tri, filtre: $filtre).padding(.bottom, 24) }
+            .navigationTitle(nom).barrePleine()
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { MenuTri(type: type, tri: $tri, filtre: $filtre, barre: true) } }
     }
 }
 struct GrilleOeuvres: View {
@@ -221,6 +226,6 @@ struct MaListeView: View {
         ScrollView {
             if magasin.oeuvresListe.isEmpty { Vide(icone: "plus.circle", titre: "Ta liste est vide", texte: "Touche « Ma liste » sur un film ou une série pour le retrouver ici.").padding(.top, 60) }
             else { GrilleOeuvres(oeuvres: magasin.oeuvresListe, rayon: "liste").padding(.horizontal, 14).padding(.bottom, 24) }
-        }.navigationTitle("Ma liste")
+        }.navigationTitle("Ma liste").barrePleine()
     }
 }

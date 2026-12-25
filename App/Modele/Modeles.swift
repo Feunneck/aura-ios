@@ -93,7 +93,11 @@ struct Poste: Codable, Identifiable, Hashable, Sendable {
     var archive: Int { variantes.map(\.archive).max() ?? 0 }
     var epg: String? { pourGuide.epg ?? variantes.lazy.compactMap(\.epg).first }
     /// Une chaîne étrangère porte son pays : « beIN SPORTS 1 · AR ».
-    var francais: Bool { nom.range(of: #" · [A-Z]{2,3}$"#, options: .regularExpression) == nil }
+    var francais: Bool {
+        guard let r = nom.range(of: " · ", options: .backwards) else { return true }
+        let p = nom[r.upperBound...]
+        return !((2...3).contains(p.count) && p.allSatisfy { $0.isASCII && $0.isUppercase })
+    }
     var qualites: [String] { Set(variantes.map(\.poids)).sorted(by: >).compactMap(Regroupement.qualite) }
 
     /// `categories` : nom de chaque catégorie d'origine ; `vers` : catégorie fusionnée.

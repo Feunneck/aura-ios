@@ -52,6 +52,10 @@ struct AuraApp: App {
             }
             .overlay { if magasin.restauration { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView("Restauration…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
             .alert(magasin.avis ?? "", isPresented: Binding(get: { magasin.avis != nil }, set: { if !$0 { magasin.avis = nil } })) { Button("OK") {} }
+            .alert("Nouveau fournisseur ?", isPresented: Bindable(magasin).nouveauFournisseur) {
+                Button("Repartir de zéro", role: .destructive) { Task { await magasin.repartirDeZero() } }
+                Button("Tout garder", role: .cancel) {}
+            } message: { Text("Tes favoris, ta liste et tes reprises viennent d'un autre serveur : ils risquent de désigner d'autres chaînes et d'autres films.") }
             .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation)
             .preferredColorScheme(.dark).tint(Color.turquoise)
             .environment(\.locale, Locale(identifier: "fr_FR"))

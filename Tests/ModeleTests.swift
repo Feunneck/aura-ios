@@ -144,9 +144,13 @@ final class ModeleTests: XCTestCase {
             let v = Version(id: i, nom: "FHD", langue: nil, poids: 3, format: "mp4", categorie: "\(i % 200)")
             return Film(titre: "Film numéro \(i)", cle: "film numero \(i)", annee: 2020, affiche: "http://i.test/\(i).jpg", note: Double(i % 100) / 10, ajout: i, tmdb: 0, versions: [v], bandeAnnonce: nil)
         }
+        c.categoriesDirect = [Categorie(id: "d", nom: "Direct")]
+        c.postes = (0..<8000).map { (i: Int) -> Poste in Poste(nom: i % 3 == 0 ? "Chaîne \(i) · AR" : "Chaîne \(i)", cle: "chaine \(i)", groupe: "\(i)", variantes: [Chaine(id: i, nom: "C\(i)", logo: nil, categorie: "d", guide: true, epg: "e\(i % 4000)")], categories: ["d"]) }
+        XCTAssertFalse(c.postes[0].francais); XCTAssertTrue(c.postes[1].francais)
         let a = Date.now, v = Vitrine.preparer(c, masquees: [], adulte: false), b = Date.now
         XCTAssertEqual(v.nbFilms, 60_000); XCTAssertEqual(v.filmsRecents.first?.id, 59_999)
         XCTAssertEqual(v.chercher("numero 59999").films.first?.id, 59_999)
+        XCTAssertLessThan(b.timeIntervalSince(a), 3)
         print("Volume : préparation \(b.timeIntervalSince(a)) s, recherche \(Date.now.timeIntervalSince(b)) s")
     }
     func testManifeste() {
@@ -161,9 +165,15 @@ final class ModeleTests: XCTestCase {
         XCTAssertTrue(Manifeste.commence(Data("#EXT".utf8))); XCTAssertTrue(Manifeste.commence(Data([0xEF, 0xBB, 0xBF]) + Data("\r\n#EXTM3U\n".utf8))); XCTAssertFalse(Manifeste.commence(Data(repeating: 0x47, count: 188)))
         for (h, oui) in [("192.168.1.20", true), ("10.0.0.4", true), ("172.20.1.1", true), ("127.0.0.1", true), ("::1", true), ("fe80::1%en0", true), ("::ffff:192.168.0.3", true), ("8.8.8.8", false), ("172.32.0.1", false), ("100.64.0.2", false), ("2a01:cb00::1", false), ("192.168.1", false), ("", false)] { XCTAssertEqual(Voisinage.admet(h), oui, h) }
     }
+    func testCompteEtPersonnes() throws {
+        XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":0}}"#))) { XCTAssertEqual($0 as? ErreurAura, .identifiants) }
+        XCTAssertThrowsError(try Lecture.chaines(json(#"{"user_info":{"auth":1,"status":"Expired"}}"#))) { XCTAssertEqual($0 as? ErreurAura, .compteInactif("Expired")); XCTAssertTrue($0.localizedDescription.contains("terme")) }
+        let f = Tmdb.fiche(json(#"{"recommendations":{"results":[{"id":7},{"id":7},{"id":9,"media_type":"tv"}]}}"#), serie: true); XCTAssertEqual(f.proches, [Tmdb.Ref(serie: true, id: 7), Tmdb.Ref(serie: true, id: 9)])
+        let p = Tmdb.personnes(json(#"{"results":[{"id":1,"name":"Une Actrice","profile_path":"/a.jpg","known_for":[{"title":"Le Film"}]},{"id":2,"name":"Sans photo"}]}"#)); XCTAssertEqual(p.map(\.nom), ["Une Actrice"]); XCTAssertEqual(p[0].role, "Le Film")
+    }
     func testFiltres() {
         func f(_ i: Int, _ a: Int?, _ n: Double?, _ p: Int) -> Oeuvre { .film(Film(titre: "F\(i)", cle: "f\(i)", annee: a, affiche: nil, note: n, ajout: 0, tmdb: 0, versions: [Version(id: i, nom: "", langue: nil, poids: p, format: "mp4", categorie: "")], bandeAnnonce: nil)) }
-        let l = [f(1, 2024, 8, 4), f(2, 2010, 7.5, 3), f(3, nil, 10, 4), f(4, 2022, 6, 3)]
+        let a = FiltreOeuvres.annee, l = [f(1, a + 1, 8, 4), f(2, a - 1, 7.5, 3), f(3, nil, 10, 4), f(4, a, 6, 3)]
         func ids(_ x: FiltreOeuvres) -> [String] { x.appliquer(l, vus: ["film-1"]).map(\.id) }
         XCTAssertEqual(ids([]).count, 4); XCTAssertEqual(ids(.nonVus), ["film-2", "film-3", "film-4"]); XCTAssertEqual(ids(.quatreK), ["film-1", "film-3"])
         XCTAssertEqual(ids(.recents), ["film-1", "film-4"]); XCTAssertEqual(ids(.notes), ["film-1", "film-2"]); XCTAssertEqual(ids([.nonVus, .quatreK]), ["film-3"])

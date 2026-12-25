@@ -9,7 +9,7 @@ enum ErreurAura: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .identifiants: "Le serveur refuse ces identifiants. Vérifie le nom d'utilisateur et le mot de passe."
-        case .compteInactif(let etat): "Ce compte n'est pas actif (état : \(etat))."
+        case .compteInactif(let etat): etat.lowercased() == "expired" ? "Ton abonnement est arrivé à son terme." : "Ton fournisseur a désactivé ce compte (état : \(etat))."
         case .serveur(let code): "Le serveur répond avec l'erreur \(code)."
         case .reponse: "Ce serveur ne répond pas comme un serveur Xtream. Vérifie l'adresse et le port."
         case .reseau(let detail): "Serveur injoignable. \(detail)"
@@ -163,6 +163,8 @@ enum Lecture {
     private static func liste(_ json: Any) throws -> [[String: Any]] {
         if let l = json as? [Any] { return l.compactMap { $0 as? [String: Any] } }
         if let d = json as? [String: Any], d["user_info"] == nil { return d.values.compactMap { $0 as? [String: Any] } }
+        // Un compte refusé ou terminé répond par sa fiche au lieu de la liste : on dit laquelle des deux.
+        _ = try infos(json)
         throw ErreurAura.reponse
     }
     static func categories(_ json: Any) throws -> [Categorie] {

@@ -7,7 +7,7 @@ import FoundationNetworking
 /// Aura utilise l'API TMDB sans être approuvée ni certifiée par TMDB.
 struct Tmdb: Sendable {
     struct Personne: Hashable, Sendable, Identifiable { let id: Int; let nom: String; let role: String; let photo: String? }
-    struct Fiche: Sendable { var logo: String?; var fond: String?; var resume = ""; var note: Double?; var age: String?; var etat: String?; var distribution: [Personne] = []; var saga: Int?; var nomSaga: String? }
+    struct Fiche: Sendable { var logo: String?; var fond: String?; var resume = ""; var note: Double?; var age: String?; var etat: String?; var distribution: [Personne] = []; var saga: Int?; var nomSaga: String?; var proches: [Ref] = [] }
     struct Ref: Hashable, Sendable { let serie: Bool; let id: Int }
     let cle: String
 
@@ -20,7 +20,7 @@ struct Tmdb: Sendable {
             return vus.insert(r).inserted ? r : nil
         }
     }
-    static func fiche(_ json: Any) -> Fiche {
+    static func fiche(_ json: Any, serie: Bool = false) -> Fiche {
         let o = json as? [String: Any] ?? [:]
         var f = Fiche()
         let logos = (o["images"] as? [String: Any])?["logos"] as? [[String: Any]] ?? []
@@ -39,6 +39,7 @@ struct Tmdb: Sendable {
         }
         let s = o["belongs_to_collection"] as? [String: Any]
         f.saga = s?["id"] as? Int; f.nomSaga = s?["name"] as? String
+        f.proches = refs((o["recommendations"] as? [String: Any])?["results"], serie ? "tv" : "movie")
         func france(_ k: String) -> [String: Any]? { ((o[k] as? [String: Any])?["results"] as? [[String: Any]])?.first { $0["iso_3166_1"] as? String == "FR" } }
         let brut = france("content_ratings")?["rating"] as? String ?? (france("release_dates")?["release_dates"] as? [[String: Any]])?.lazy.compactMap { $0["certification"] as? String }.first { !$0.isEmpty }
         if let n = brut.flatMap({ Int($0.filter(\.isNumber)) }), (10...18).contains(n) { f.age = "\(n)+" }
@@ -54,7 +55,7 @@ struct Tmdb: Sendable {
         return try? JSONSerialization.jsonObject(with: d)
     }
     func fiche(_ r: Ref) async -> Fiche? {
-        await lire("\(r.serie ? "tv" : "movie")/\(r.id)", "&append_to_response=images,\(r.serie ? "aggregate_credits,content_ratings" : "credits,release_dates")&include_image_language=fr,en,null").map(Self.fiche)
+        await lire("\(r.serie ? "tv" : "movie")/\(r.id)", "&append_to_response=images,recommendations,\(r.serie ? "aggregate_credits,content_ratings" : "credits,release_dates")&include_image_language=fr,en,null").map { Self.fiche($0, serie: r.serie) }
     }
     func tendances() async -> [Ref] {
         var l: [Ref] = []
@@ -64,6 +65,18 @@ struct Tmdb: Sendable {
     func saga(_ id: Int) async -> [Ref] {
         let l = (await lire("collection/\(id)") as? [String: Any])?["parts"] as? [[String: Any]] ?? []
         return Self.refs(l.sorted { ($0["release_date"] as? String ?? "9") < ($1["release_date"] as? String ?? "9") }, "movie")
+    }
+    /// Acteurs et réalisateurs dont le nom correspond.
+    func personnes(_ nom: String) async -> [Personne] {
+        guard let q = nom.addingPercentEncoding(withAllowedCharacters: .alphanumerics) else { return [] }
+        return Self.personnes(await lire("search/person", "&include_adult=false&query=\(q)") as Any)
+    }
+    static func personnes(_ json: Any) -> [Personne] {
+        ((json as? [String: Any])?["results"] as? [[String: Any]] ?? []).prefix(12).compactMap { p in
+            guard let id = p["id"] as? Int, let n = p["name"] as? String, let photo = image(p["profile_path"], "w185") else { return nil }
+            let connu = (p["known_for"] as? [[String: Any]])?.first
+            return Personne(id: id, nom: n, role: connu?["title"] as? String ?? connu?["name"] as? String ?? "", photo: photo)
+        }
     }
     func filmographie(_ id: Int) async -> [Ref] {
         let c = (await lire("person/\(id)", "&append_to_response=combined_credits") as? [String: Any])?["combined_credits"] as? [String: Any]

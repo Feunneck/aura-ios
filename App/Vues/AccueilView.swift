@@ -26,7 +26,7 @@ struct AccueilView: View {
                 entete
                 if !v.une.isEmpty { Une(oeuvres: v.une, teinte: teinte) }
                 else if magasin.chargement { ProgressView("Chargement de ton catalogue…").controlSize(.large).frame(maxWidth: .infinity, minHeight: 380) }
-                AvisReseau()
+                AvisReseau(echeance: true)
                 ForEach(magasin.rangees.filter(\.visible)) { r in rangee(r.genre, v) }
             }.padding(.bottom, 28)
         }
@@ -115,6 +115,7 @@ private struct Rond: ViewModifier {
 /// Hors connexion, on mène à ce qui se regarde sans réseau ; sinon, on dit ce que le serveur a répondu.
 struct AvisReseau: View {
     var marge: CGFloat = 18
+    var echeance = false
     @Environment(Magasin.self) private var magasin
     @Environment(Telechargements.self) private var telechargements
     var body: some View {
@@ -129,6 +130,13 @@ struct AvisReseau: View {
                 if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Text("Ouvrir").font(.subheadline.weight(.bold)).foregroundStyle(Color.turquoise).frame(minHeight: 44) }.accessibilityLabel("Ouvrir mes téléchargements").accessibilityIdentifier("hors-ligne") }
             }.padding(.horizontal, 14).padding(.vertical, 8).surface(14).padding(.horizontal, marge)
         } else if let e = magasin.erreur { Avertissement(texte: e) { Task { await magasin.actualiser() } } }
+        else if echeance, let d = magasin.infos?.expiration, d.timeIntervalSinceNow < 7 * 86400 {
+            HStack(spacing: 12) {
+                Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(.orange)
+                Text("Ton abonnement \(d > .now ? "se termine" : "s'est terminé") \(d.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: "fr_FR")))).").font(.subheadline)
+                Spacer(minLength: 0)
+            }.padding(.horizontal, 14).padding(.vertical, 12).surface(14).padding(.horizontal, marge)
+        }
     }
 }
 struct Avertissement: View {

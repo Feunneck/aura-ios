@@ -183,7 +183,7 @@ enum TriOeuvres: String, CaseIterable, Sendable {
 struct FiltreOeuvres: OptionSet, Hashable, Sendable {
     let rawValue: Int
     static let nonVus = FiltreOeuvres(rawValue: 1), quatreK = FiltreOeuvres(rawValue: 2), recents = FiltreOeuvres(rawValue: 4), notes = FiltreOeuvres(rawValue: 8)
-    static let annee = 2020
+    static let annee = Calendar.current.component(.year, from: .now) - 5
     func appliquer(_ l: [Oeuvre], vus: Set<String>) -> [Oeuvre] {
         guard !isEmpty else { return l }
         return l.filter { o in

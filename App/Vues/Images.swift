@@ -120,7 +120,9 @@ struct Affiche: View {
             else if ratee || Images.partage.ratee(image) || image?.hasPrefix("http") != true { Illustration(graine: graine, titre: titreVisible ? titre : "") }
         }
         .clipped()
-        .task(id: image) {
+        // Le réseau revient : ce qui manquait est redemandé sans toucher l'écran.
+        .task(id: "\(image ?? "")|\(Reseau.partage.enLigne)") {
+            if ratee { ratee = false }
             guard let image, image.hasPrefix("http") else { chargee = nil; couleur?.wrappedValue = Illustration.teinte(graine); return }
             let deja = Images.partage.connue(image, pixels)
             guard let i = await Images.partage.charger(image, pixels, largeur: pixels * ratio) else { if !Task.isCancelled { withAnimation { ratee = true }; couleur?.wrappedValue = Illustration.teinte(graine) }; return }
@@ -190,7 +192,7 @@ struct LogoChaine: View {
             else { Text(initiales).font(.system(size: hauteur * 0.36, weight: .heavy, design: .rounded)).foregroundStyle(.white) }
         }
         .frame(width: largeur, height: hauteur).accessibilityHidden(true)
-        .task(id: poste.logo) { if let l = poste.logo { image = await Images.partage.charger(l, 401, rogner: true) } }
+        .task(id: "\(poste.logo ?? "")|\(Reseau.partage.enLigne)") { if let l = poste.logo, let x = await Images.partage.charger(l, 401, rogner: true) { image = x } else if poste.logo == nil { image = nil } }
     }
     private var initiales: String {
         let mots = poste.nom.split(separator: " ")
