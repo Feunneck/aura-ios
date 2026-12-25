@@ -135,19 +135,36 @@ final class Magasin {
     func actualiserSiBesoin() async {
         await attendreTout()
         guard !demo, connecte, !occupe() else { return }
+        await Reseau.partage.attendre()
         if Date.now.timeIntervalSince(catalogue.date) > delaiCatalogue { await actualiser() }
         else if tendances.isEmpty { await chargerTendances() }
         if infos == nil, let i = try? await source?.infos() { infos = i }
         await actualiserGuide()
     }
     func connecter(_ compte: Compte) async throws {
-        let s = SourceXtream(compte: compte)
-        let i = try await s.infos()
+        installer(compte, try await SourceXtream(compte: compte).infos())
+        await actualiser()
+    }
+    /// Le serveur a dit oui : à partir d'ici, plus rien ne peut échouer.
+    private func installer(_ compte: Compte, _ i: InfosCompte) {
         Coffre.ranger(compte)
         effacerCache()
         infos = i
-        brancher(s, demo: false)
-        await actualiser()
+        brancher(SourceXtream(compte: compte), demo: false)
+    }
+    /// Vit ici et non dans l'écran : restaurer un compte remplace l'écran qui l'a demandé.
+    private(set) var restauration = false
+    var avis: String?
+    func restaurerPuisDire(_ x: Data, _ mot: String, sansCompte: Bool = false) async -> Bilan {
+        restauration = true
+        let b = await restaurer(x, mot, sansCompte: sansCompte)
+        restauration = false
+        if b == .bon {
+            avis = sansCompte ? "Favoris, reprises, clés et réglages sont restaurés." : "Ta sauvegarde est restaurée."
+            if catalogue.postes.isEmpty, connecte { await actualiser() }
+        }
+        if b == .illisible { avis = "Ce fichier n'est pas une sauvegarde d'Aura." }
+        return b
     }
     /// La phrase à montrer si tous les écrans de l'abonnement sont pris.
     func occupation() async -> String? {
@@ -534,7 +551,7 @@ final class Magasin {
         d["cles"] = cles
         guard let x = try? PropertyListSerialization.data(fromPropertyList: d, format: .binary, options: 0) else { return nil }
         let jour = Date.now.formatted(.iso8601.year().month().day())
-        return await Task.detached(priority: .userInitiated) {
+        return await Task.detached(priority: .userInitiated) { () -> URL? in
             let u = URL.temporaryDirectory.appending(path: "Aura complete \(jour).aura")
             guard let f = Scelle.fermer(x, mot), (try? f.write(to: u, options: .atomic)) != nil else { return nil }
             return u
@@ -558,26 +575,31 @@ final class Magasin {
         chargerReglages()
     }
     private func relire() { if let source { brancher(source, demo: demo); Task { await preparer() } } }
-    func importer(_ x: Data) -> Bool {
+    func importer(_ x: Data) async -> Bool {
         guard let d = Self.lireContenu(x) else { return false }
+        await ecriture?.value
         appliquer(d); relire()
         return true
     }
-    /// Rend nil si tout est revenu, sinon la phrase à montrer. Rien n'est touché tant que le serveur n'a pas accepté le compte.
-    func restaurer(_ x: Data, _ mot: String) async -> String? {
-        guard let clair = await Task.detached(priority: .userInitiated, operation: { Scelle.ouvrir(x, mot) }).value else { return "Mot de passe incorrect, ou fichier abîmé." }
-        guard let d = Self.lireContenu(clair) else { return "Ce fichier n'est pas une sauvegarde d'Aura." }
+    enum Bilan: Equatable { case bon, motFaux, illisible, serveur(String) }
+    private static let clesCompte = ["favoris", "recents", "liste", "reprises", "masquees", "choix", "visites"]
+    /// Rien n'est touché tant que le serveur n'a pas accepté le compte. `sansCompte` : garde la connexion actuelle et ne reprend que le reste.
+    func restaurer(_ x: Data, _ mot: String, sansCompte: Bool = false) async -> Bilan {
+        guard let clair = await Task.detached(priority: .userInitiated, operation: { Scelle.ouvrir(x, mot) }).value else { return .motFaux }
+        guard let d = Self.lireContenu(clair) else { return .illisible }
         let compte = (d["compte"] as? Data).flatMap { try? JSONDecoder().decode(Compte.self, from: $0) }
-        let change = compte != nil && compte != (source as? SourceXtream)?.compte
-        if change, let compte {
-            do { _ = try await SourceXtream(compte: compte).infos() } catch { return "Rien n'a été modifié : \(error.localizedDescription)" }
-            if connecte { deconnecter() }
+        var neuf: (Compte, InfosCompte)?
+        if !sansCompte, let compte, compte != (source as? SourceXtream)?.compte {
+            do { neuf = (compte, try await SourceXtream(compte: compte).infos()) } catch { return .serveur(error.localizedDescription) }
         }
+        if neuf != nil, connecte { deconnecter() }
         await ecriture?.value
+        // Un autre abonnement a d'autres numéros : rien de l'ancien ne doit rester mêlé au nouveau.
+        if neuf != nil { for k in Self.clesCompte { reglages.removeObject(forKey: k) } }
         for (k, v) in d["cles"] as? [String: String] ?? [:] where Self.services.contains(k) { Coffre.secret(k, v) }
         appliquer(d)
-        guard change, let compte else { relire(); return nil }
-        do { try await connecter(compte); return nil } catch { return "Les réglages sont revenus, mais la connexion a échoué : \(error.localizedDescription)" }
+        if let (c, i) = neuf { installer(c, i) } else { relire() }
+        return .bon
     }
 
     // MARK: reprise

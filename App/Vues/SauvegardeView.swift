@@ -52,33 +52,46 @@ extension View {
 private struct Restauration: ViewModifier {
     @Binding var ouvert: Bool
     @Environment(Magasin.self) private var magasin
-    @State private var scelle: Data?
+    @State private var fichier: Data?
+    @State private var demande = false
+    @State private var faux = false
     @State private var mot = ""
-    @State private var travail = false
-    @State private var retour: String?
+    @State private var panne: String?
 
     func body(content: Content) -> some View {
         content
-            .overlay { if travail { ProgressView("Restauration…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } }
-            .disabled(travail)
             .fileImporter(isPresented: $ouvert, allowedContentTypes: [.propertyList, .data]) { r in
                 guard case .success(let u) = r else { return }
-                guard let d = Magasin.lireFichier(u) else { retour = "Ce fichier n'a pas pu être lu."; return }
-                if Scelle.estScelle(d) { mot = ""; Task { try? await Task.sleep(for: .milliseconds(400)); scelle = d } }
-                else { retour = magasin.importer(d) ? (magasin.connecte ? "Sauvegarde restaurée." : "Sauvegarde restaurée. Connecte-toi pour retrouver tes favoris.") : "Ce fichier n'est pas une sauvegarde d'Aura." }
+                let d = Magasin.lireFichier(u)
+                Task {
+                    // Le sélecteur de fichiers finit de se fermer, sinon le message suivant ne s'affiche pas.
+                    try? await Task.sleep(for: .milliseconds(500))
+                    guard let d else { magasin.avis = "Ce fichier n'a pas pu être lu."; return }
+                    if Scelle.estScelle(d) { fichier = d; mot = ""; faux = false; demande = true; return }
+                    let ok = await magasin.importer(d)
+                    magasin.avis = !ok ? "Ce fichier n'est pas une sauvegarde d'Aura." : magasin.connecte ? "Sauvegarde restaurée." : "Sauvegarde restaurée. Connecte-toi pour retrouver tes favoris."
+                }
             }
-            .alert("Mot de passe de la sauvegarde", isPresented: Binding(get: { scelle != nil }, set: { if !$0 { scelle = nil } }), presenting: scelle) { d in
+            .alert(faux ? "Mot de passe incorrect" : "Mot de passe de la sauvegarde", isPresented: $demande) {
                 SecureField("Mot de passe", text: $mot)
-                Button("Restaurer") { restaurer(d) }
-                Button("Annuler", role: .cancel) {}
-            }
-            .alert(retour ?? "", isPresented: Binding(get: { retour != nil }, set: { if !$0 { retour = nil } })) { Button("OK") {} }
+                Button("Restaurer") { restaurer() }
+                Button("Annuler", role: .cancel) { mot = ""; fichier = nil }
+            } message: { if faux { Text("Essaie encore, ou choisis un autre fichier.") } }
+            .alert("Le serveur n'accepte pas ce compte", isPresented: Binding(get: { panne != nil }, set: { if !$0 { panne = nil } }), presenting: panne) { _ in
+                Button("Restaurer sans le compte") { restaurer(sansCompte: true) }
+                Button("Annuler", role: .cancel) { mot = ""; fichier = nil }
+            } message: { Text("\($0)\nTes favoris, tes reprises, tes clés et tes réglages peuvent revenir quand même.") }
     }
-    private func restaurer(_ d: Data) {
-        let m = mot; mot = ""; travail = true
+    private func restaurer(sansCompte: Bool = false) {
+        guard let d = fichier else { return }
+        let m = mot
         Task {
-            let r = await magasin.restaurer(d, m)
-            travail = false; retour = r ?? "Tout est restauré."
+            let b = await magasin.restaurerPuisDire(d, m, sansCompte: sansCompte)
+            switch b {
+            case .motFaux: mot = ""; faux = true; demande = true
+            case .serveur(let e): panne = e
+            case .bon, .illisible: mot = ""; fichier = nil
+            }
         }
     }
 }

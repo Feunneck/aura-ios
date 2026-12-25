@@ -24,12 +24,13 @@ struct CatalogueView: View {
                             else { Vide(icone: films ? "film" : "rectangle.stack", titre: films ? "Aucun film" : "Aucune série", texte: "Ton abonnement n'en propose pas, ou les catégories sont masquées dans les réglages.") }
                         } else if let rayon {
                             if let grille {
+                                let mots = films ? "film" : "série", nombre = grille.count.formatted(.number.locale(Locale(identifier: "fr_FR")))
                                 HStack(spacing: 10) {
-                                    Text("\(grille.count.formatted(.number.locale(Locale(identifier: "fr_FR")))) \(films ? (grille.count > 1 ? "films" : "film") : (grille.count > 1 ? "séries" : "série"))").accessibilityIdentifier("compte")
+                                    Text(nombre + " " + mots + (grille.count > 1 ? "s" : "")).accessibilityIdentifier("compte")
                                     Spacer()
                                     if !filtre.isEmpty { Button("Tout afficher") { filtre = [] }.fontWeight(.semibold).foregroundStyle(Color.turquoise).frame(minHeight: 44) }
                                 }.font(.subheadline).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 18).frame(height: 26).padding(.bottom, -10)
-                                if grille.isEmpty { Vide(icone: "line.3.horizontal.decrease.circle", titre: "Aucun titre avec ces filtres", texte: "Retire un filtre pour en voir plus.") }
+                                if grille.isEmpty, !filtre.isEmpty { Vide(icone: "line.3.horizontal.decrease.circle", titre: "Aucun titre avec ces filtres", texte: "Retire un filtre pour en voir plus.") }
                                 GrilleOeuvres(oeuvres: grille, rayon: "cat-" + rayon).padding(.horizontal, 14)
                             }
                             else { ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(70) }
@@ -61,8 +62,10 @@ struct CatalogueView: View {
         .toolbar { ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) } }
         .refreshable { await Task { await magasin.actualiser() }.value }
         .sensoryFeedback(.selection, trigger: rayon)
+        // La catégorie ouverte vient d'être masquée dans les réglages.
+        .onChange(of: magasin.vitrine.numero) { if let r = rayon, r != "tout", !magasin.partiel, !categories.contains(where: { $0.id == r }) { rayon = nil } }
         .onChange(of: rayon) { grille = nil; if rayon == nil { filtre = [] } }
-        .task(id: "\(rayon ?? "")|\(tri.rawValue)|\(magasin.vitrine.numero)|\(filtre.rawValue)") {
+        .task(id: "\(rayon ?? "")|\(tri.rawValue)|\(magasin.vitrine.numero)|\(filtre.rawValue)|\(filtre.contains(.nonVus) ? magasin.vus.hashValue : 0)") {
             guard let rayon else { return }
             let v = magasin.vitrine, t = type, ordre = tri, garde = filtre, vus = magasin.vus
             let l = await Task.detached(priority: .userInitiated) { ordre.appliquer(garde.appliquer(v.oeuvres(t, rayon == "tout" ? nil : rayon), vus: vus)) }.value
@@ -106,7 +109,8 @@ struct RechercheView: View {
                     Selecteur(choix: Genre.allCases.map { ($0, $0.rawValue) }, actif: $genre).frame(maxWidth: .infinity)
                     if vide { Vide(icone: "magnifyingglass", titre: "Rien ici pour « \(texte) »", texte: "Regarde dans « Tout » : il y a des résultats ailleurs.") }
                     if !trouve.postes.isEmpty, genre == .tout || genre == .chaines {
-                        VStack(alignment: .leading, spacing: 10) {
+                        // Paresseux : une ligne interroge le guide dès qu'elle existe.
+                        LazyVStack(alignment: .leading, spacing: 10) {
                             Text("Chaînes").titreSection().padding(.horizontal, 4)
                             ForEach(trouve.postes.prefix(genre == .chaines ? 300 : 6)) { p in LignePoste(poste: p) { fiche = p } }
                             suite(.chaines, 6, trouve.nbPostes, "chaînes")

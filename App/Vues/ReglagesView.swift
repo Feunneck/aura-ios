@@ -78,7 +78,7 @@ struct ReglagesView: View {
                 if !magasin.demo || ProcessInfo.processInfo.arguments.contains("-commandes") { Button("Sauvegarde complète avec mot de passe") { complete = true }.accessibilityIdentifier("sauvegarde-complete") }
                 if let u = sauvegarde { ShareLink(item: u) { Text("Enregistrer la sauvegarde simple") } } else { Button("Sauvegarde simple, sans identifiants") { sauvegarde = magasin.exporter() } }
                 Button("Restaurer une sauvegarde") { importer = true }
-            } header: { Text("Sauvegarde") } footer: { Text("La complète remet tout en une fois : serveur, identifiants, clés, favoris, reprises et réglages. La simple n'a ni identifiants ni clés.") }.listRowBackground(Color.carte)
+            } header: { Text("Sauvegarde") } footer: { Text("La complète contient le serveur, tes identifiants, tes clés, tes favoris, tes reprises et tes réglages. La simple n'a ni identifiants ni clés. Les téléchargements et l'affichage des catégories adultes n'y sont pas.") }.listRowBackground(Color.carte)
             Section("Abonnement et informations") {
                 NavigationLink(value: Etape.service) { Titre("État du service", "waveform.path.ecg") }
                 LabeledContent { Text(magasin.serveurAffiche) } label: { Titre("Serveur", "server.rack") }

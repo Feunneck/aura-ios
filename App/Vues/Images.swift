@@ -34,28 +34,34 @@ final class Images: @unchecked Sendable {
     private var echecs: [String: Date] = [:]
     func ratee(_ s: String?) -> Bool {
         guard let s else { return false }
-        return verrou.withLock { echecs[s].map { $0.timeIntervalSinceNow > -600 } ?? false }
+        return verrou.withLock { echecs[s].map { $0 > .now } ?? false }
     }
-    private func noterEchec(_ s: String) { verrou.withLock { if echecs.count > 2000 { echecs = [:] }; echecs[s] = .now } }
+    /// Affiche introuvable : une heure. Serveur lent ou en panne : deux minutes, le réseau peut revenir.
+    private func noterEchec(_ s: String, _ duree: Double) { verrou.withLock { if echecs.count > 2000 { echecs = [:] }; echecs[s] = .now.addingTimeInterval(duree) } }
+    func oublierEchecs() { verrou.withLock { echecs = [:] } }
 
     func charger(_ s: String, _ pixels: CGFloat, largeur: CGFloat? = nil, rogner: Bool = false) async -> UIImage? {
         if let i = connue(s, pixels) { return i }
         if ratee(s) { return nil }
+        var sur = true
         for a in Set([Self.adapter(s, largeur ?? pixels), s]).sorted(by: { x, _ in x != s }) {
             guard let u = URL(string: a) else { continue }
             do {
                 let (d, r) = try await session.data(from: u)
                 if Task.isCancelled { return nil }
-                guard (r as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true, let i = Self.reduire(d, pixels).map({ rogner ? Self.rogner($0) : $0 }) else { continue }
+                let code = (r as? HTTPURLResponse)?.statusCode ?? 200
+                if code >= 500 || code == 429 || code == 408 { sur = false }
+                guard (200..<300).contains(code), let i = Self.reduire(d, pixels).map({ rogner ? Self.rogner($0) : $0 }) else { continue }
                 memoire.setObject(i, forKey: cle(s, pixels), cost: Int(i.size.width * i.size.height * i.scale * i.scale * 4))
                 return i
             } catch {
                 // Défilement rapide ou réseau coupé : l'affiche n'y est pour rien.
                 let c = (error as? URLError)?.code
                 if Task.isCancelled || c == .cancelled || c == .notConnectedToInternet || c == .networkConnectionLost || c == .dataNotAllowed { return nil }
+                sur = false
             }
         }
-        noterEchec(s)
+        noterEchec(s, sur ? 3600 : 120)
         return nil
     }
     private static func reduire(_ d: Data, _ pixels: CGFloat) -> UIImage? {

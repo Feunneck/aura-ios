@@ -140,8 +140,8 @@ final class AuraTests: XCTestCase {
         var g = f; g[g.count - 20] ^= 1; XCTAssertNil(Scelle.ouvrir(g, "mot de passé"))
         g = f; g[8] = 0xFF; XCTAssertNil(Scelle.ouvrir(g, "mot de passé")); XCTAssertNil(Scelle.ouvrir(f.prefix(40), "x"))
         let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!)
-        let refus = await m.restaurer(f, "faux"); XCTAssertNotNil(refus); XCTAssertEqual(m.langue, "vf")
-        let bon = await m.restaurer(f, "mot de passé"); XCTAssertNil(bon); XCTAssertEqual(m.langue, "vo")
+        let refus = await m.restaurer(f, "faux"); XCTAssertEqual(refus, .motFaux); XCTAssertEqual(m.langue, "vf")
+        let bon = await m.restaurer(f, "mot de passé"); XCTAssertEqual(bon, .bon); XCTAssertEqual(m.langue, "vo")
         await m.ouvrirDemo(); let demo = await m.exporterComplet("12345678"); XCTAssertNil(demo)
     }
     @MainActor func testSansImages() throws {
@@ -166,7 +166,7 @@ final class AuraTests: XCTestCase {
     @MainActor func testSauvegarde() async throws {
         let a = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!), b = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!)
         a.langue = "vo"; a.ranger(a.rangees.reversed())
-        let u = try XCTUnwrap(a.exporter()); XCTAssertTrue(b.importer(try XCTUnwrap(Magasin.lireFichier(u)))); XCTAssertEqual(b.langue, "vo"); XCTAssertEqual(b.rangees, a.rangees)
+        let u = try XCTUnwrap(a.exporter()); let ok = await b.importer(try XCTUnwrap(Magasin.lireFichier(u))); XCTAssertTrue(ok); XCTAssertEqual(b.langue, "vo"); XCTAssertEqual(b.rangees, a.rangees)
     }
     func testSilence() { XCTAssertEqual(Veilleuse.silence.count, 44 + 16_000) }
     func testTaillesAffiches() {

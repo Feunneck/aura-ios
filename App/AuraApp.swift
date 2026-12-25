@@ -50,6 +50,8 @@ struct AuraApp: App {
                 else if magasin.connecte { RacineView().transition(.opacity) }
                 else { ConnexionView().transition(.opacity) }
             }
+            .overlay { if magasin.restauration { ZStack { Color.black.opacity(0.45).ignoresSafeArea(); ProgressView("Restauration…").padding(24).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 18)) } } }
+            .alert(magasin.avis ?? "", isPresented: Binding(get: { magasin.avis != nil }, set: { if !$0 { magasin.avis = nil } })) { Button("OK") {} }
             .environment(magasin).environment(lecteur).environment(diffusion).environment(sport).environment(rappels).environment(telechargements).environment(navigation)
             .preferredColorScheme(.dark).tint(Color.turquoise)
             .environment(\.locale, Locale(identifier: "fr_FR"))

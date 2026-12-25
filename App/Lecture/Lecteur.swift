@@ -274,8 +274,11 @@ final class Lecteur {
         guard let id = media?.id, media?.flux.first?.url.isFileURL == false else { return }
         Task { [weak self] in
             // Le serveur compte encore notre propre essai pendant un instant.
+            // Deux réponses pleines à dix secondes d'écart : c'est bien quelqu'un d'autre.
             try? await Task.sleep(for: .seconds(2.5))
-            guard let self, case .erreur = self.etat, self.media?.id == id, let t = await self.diagnostiquer() else { return }
+            guard let self, case .erreur = self.etat, self.media?.id == id, await self.diagnostiquer() != nil else { return }
+            try? await Task.sleep(for: .seconds(10))
+            guard case .erreur = self.etat, self.media?.id == id, let t = await self.diagnostiquer() else { return }
             if case .erreur = self.etat, self.media?.id == id { self.etat = .erreur(t) }
         }
     }
