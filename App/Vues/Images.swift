@@ -108,12 +108,13 @@ struct Affiche: View {
     var titreVisible = true
     var couleur: Binding<Color>? = nil
     @State private var chargee: UIImage?
+    @State private var pour: String?
     @State private var ratee = false
     @Environment(\.displayScale) private var echelle
 
     private var pixels: CGFloat { cote * min(echelle, 3) }
     var body: some View {
-        let i = chargee ?? Images.partage.connue(image, pixels)
+        let i = (pour == image ? chargee : nil) ?? Images.partage.connue(image, pixels)
         Color.carte.overlay {
             if let i { Image(uiImage: i).resizable().scaledToFill().transition(.opacity) }
             // Fond neutre pendant le chargement : l'illustration ne sert qu'aux titres sans affiche.
@@ -126,7 +127,7 @@ struct Affiche: View {
             guard let image, image.hasPrefix("http") else { chargee = nil; couleur?.wrappedValue = Illustration.teinte(graine); return }
             let deja = Images.partage.connue(image, pixels)
             guard let i = await Images.partage.charger(image, pixels, largeur: pixels * ratio) else { if !Task.isCancelled { withAnimation { ratee = true }; couleur?.wrappedValue = Illustration.teinte(graine) }; return }
-            withAnimation(deja == nil ? .easeOut(duration: 0.25) : nil) { chargee = i }
+            withAnimation(deja == nil ? .easeOut(duration: 0.25) : nil) { chargee = i; pour = image }
             if let couleur { let t = await Task.detached(priority: .userInitiated, operation: { Images.partage.teinte(i, image) }).value; withAnimation(.easeOut(duration: 0.4)) { couleur.wrappedValue = t } }
         }
         .accessibilityHidden(true)
@@ -183,16 +184,18 @@ struct LogoChaine: View {
     var largeur: CGFloat = 76
     var hauteur: CGFloat = 52
     @State private var image: UIImage?
+    /// L'adresse d'où vient `image` : après un zap, le logo d'avant ne reste pas sur la nouvelle chaîne.
+    @State private var pour: String?
 
     var body: some View {
-        let i = image ?? Images.partage.connue(poste.logo, 401)
+        let i = (pour == poste.logo ? image : nil) ?? Images.partage.connue(poste.logo, 401)
         ZStack {
             RoundedRectangle(cornerRadius: hauteur * 0.24, style: .continuous).fill(i == nil ? AnyShapeStyle(teinte.gradient) : AnyShapeStyle(Color.white.opacity(0.09)))
             if let i { Image(uiImage: i).resizable().scaledToFit().padding(hauteur * 0.14) }
             else { Text(initiales).font(.system(size: hauteur * 0.36, weight: .heavy, design: .rounded)).foregroundStyle(.white) }
         }
         .frame(width: largeur, height: hauteur).accessibilityHidden(true)
-        .task(id: "\(poste.logo ?? "")|\(Reseau.partage.enLigne)") { if let l = poste.logo, let x = await Images.partage.charger(l, 401, rogner: true) { image = x } else if poste.logo == nil { image = nil } }
+        .task(id: "\(poste.logo ?? "")|\(Reseau.partage.enLigne)") { if let l = poste.logo, let x = await Images.partage.charger(l, 401, rogner: true) { image = x; pour = l } }
     }
     private var initiales: String {
         let mots = poste.nom.split(separator: " ")

@@ -72,7 +72,8 @@ struct GrilleTriee: View {
     /// Trié hors de l'écran : 13 000 titres ne doivent pas bloquer le doigt.
     @State private var grille: [Oeuvre]?
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 14) {
+        // Un simple empilement : la grille à l'intérieur reste paresseuse.
+        VStack(alignment: .leading, spacing: 14) {
             if let grille {
                 let mots = type == .films ? "film" : "série", nombre = grille.count.formatted(.number.locale(Locale(identifier: "fr_FR")))
                 HStack(spacing: 10) {
