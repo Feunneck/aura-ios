@@ -1,0 +1,215 @@
+import AVFoundation
+import GoogleCast
+import Observation
+import SwiftUI
+
+/// Lecture sur un Chromecast : l'iPhone devient la télécommande.
+@MainActor @Observable
+final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClientListener, GCKRequestDelegate {
+    enum Etat: Equatable { case repos, chargement, lecture, pause, fini, erreur(String) }
+
+    private(set) var connecte = false
+    private(set) var appareil = ""
+    private(set) var media: Media?
+    private(set) var etat: Etat = .repos
+    private(set) var position = 0.0
+    private(set) var duree: Double?
+    private(set) var volume: Float = 0.5
+    private(set) var parIPhone = false
+    private(set) var pistes: [Piste] = []
+    private(set) var textes: [Piste] = []
+    private(set) var actives: Set<Int> = []
+    var telecommande = false
+
+    @ObservationIgnored var surConnexion: (() -> Void)?
+    @ObservationIgnored var noter: ((Media, Double, Double) -> Void)?
+    @ObservationIgnored private let relais = Relais()
+    @ObservationIgnored private let veilleuse = Veilleuse()
+    @ObservationIgnored private var plan: [EnvoiTele] = []
+    @ObservationIgnored private var rang = 0
+    @ObservationIgnored private var depart = 0.0
+    @ObservationIgnored private var aLu = false
+    @ObservationIgnored private var garde: Task<Void, Never>?
+    @ObservationIgnored private var envoi: Task<Void, Never>?
+    @ObservationIgnored private var horloge: Task<Void, Never>?
+    @ObservationIgnored private var requete: GCKRequest?
+    @ObservationIgnored private var derniereNote = 0.0
+
+    static func preparer() {
+        let o = GCKCastOptions(discoveryCriteria: GCKDiscoveryCriteria(applicationID: kGCKDefaultMediaReceiverApplicationID))
+        o.physicalVolumeButtonsWillControlDeviceVolume = true
+        o.disableAnalyticsLogging = true
+        GCKCastContext.setSharedInstanceWith(o)
+        GCKCastContext.sharedInstance().useDefaultExpandedMediaControls = false
+    }
+    #if targetEnvironment(simulator)
+    /// Le simulateur n'a pas de télé : montre seulement l'écran de la télécommande.
+    func simuler(_ m: Media) { connecte = true; appareil = "Télé du salon"; media = m; etat = .lecture; position = 1504; duree = m.enDirect ? nil : 6780; telecommande = true }
+    #endif
+    func brancher() {
+        GCKCastContext.sharedInstance().sessionManager.add(self)
+        // Un appel coupe le silence qui garde le relais éveillé : on le relance aussitôt après.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            MainActor.assumeIsolated { if let self, self.connecte, self.parIPhone, self.media != nil { self.veilleuse.eteindre(); self.veilleuse.allumer() } }
+        }
+    }
+    private var session: GCKCastSession? { GCKCastContext.sharedInstance().sessionManager.currentCastSession }
+    private var client: GCKRemoteMediaClient? { session?.remoteMediaClient }
+
+    // MARK: connexion
+
+    private func ouverte(_ s: GCKCastSession) {
+        connecte = true; appareil = s.device.friendlyName ?? "la télé"; volume = s.currentDeviceVolume
+        s.remoteMediaClient?.add(self)
+        surConnexion?()
+    }
+    private func fermee() {
+        noterPosition()
+        connecte = false; media = nil; plan = []; etat = .repos; telecommande = false; pistes = []; textes = []
+        for t in [garde, envoi, horloge] { t?.cancel() }
+        relais.arreter(); veilleuse.eteindre()
+    }
+    nonisolated func sessionManager(_ g: GCKSessionManager, didStart s: GCKCastSession) { MainActor.assumeIsolated { ouverte(s) } }
+    nonisolated func sessionManager(_ g: GCKSessionManager, didResumeCastSession s: GCKCastSession) { MainActor.assumeIsolated { ouverte(s) } }
+    nonisolated func sessionManager(_ g: GCKSessionManager, didEnd s: GCKCastSession, withError e: Error?) { MainActor.assumeIsolated { fermee() } }
+    nonisolated func sessionManager(_ g: GCKSessionManager, didFailToStart s: GCKCastSession, withError e: Error) { MainActor.assumeIsolated { fermee() } }
+    nonisolated func sessionManager(_ g: GCKSessionManager, session s: GCKSession, didReceiveDeviceVolume v: Float, muted m: Bool) { MainActor.assumeIsolated { volume = v } }
+    func deconnecter() { GCKCastContext.sharedInstance().sessionManager.endSessionAndStopCasting(true) }
+
+    // MARK: envoi
+
+    func envoyer(_ m: Media, a position: Double = 0) {
+        noterPosition()
+        media = m; plan = EnvoiTele.plan(m, direct: UserDefaults.standard.bool(forKey: "castDirect")); rang = 0; depart = position; self.position = position; duree = nil; derniereNote = position
+        telecommande = true
+        essayer()
+    }
+    func completer(_ m: Media) { if media?.id == m.id { media = m } }
+    func reessayer() { if media != nil { rang = 0; essayer() } }
+    private func essayer() {
+        garde?.cancel(); envoi?.cancel(); aLu = false; essaiRequete = -1; etat = .chargement; pistes = []; textes = []
+        guard let media, let client else { return }
+        guard plan.indices.contains(rang) else {
+            etat = .erreur(media.enDirect ? "La télé n'arrive pas à lire cette chaîne." : "La télé n'arrive pas à lire ce format.")
+            relais.arreter(); veilleuse.eteindre(); return
+        }
+        let e = plan[rang], essai = rang
+        parIPhone = e.parIPhone
+        envoi = Task { [weak self] in
+            guard let self else { return }
+            var url = e.url
+            if e.parIPhone {
+                guard let h = Relais.adresseWifi(), let u = await self.relais.servir(e.url, hote: h) else { self.suivant(essai); return }
+                url = u; self.veilleuse.allumer()
+            } else { self.relais.arreter(); self.veilleuse.eteindre() }
+            guard !Task.isCancelled else { return }
+            let i = GCKMediaInformationBuilder(contentURL: url)
+            i.contentID = url.absoluteString
+            i.contentType = e.type
+            i.streamType = media.enDirect ? .live : .buffered
+            if e.format == .hls { i.hlsSegmentFormat = .TS; i.hlsVideoSegmentFormat = .MPEG2_TS }
+            i.metadata = Self.habillage(media)
+            let r = GCKMediaLoadRequestDataBuilder()
+            r.mediaInformation = i.build()
+            r.autoplay = true
+            if !media.enDirect, self.depart > 0 { r.startTime = self.depart }
+            self.essaiRequete = essai
+            self.requete = client.loadMedia(with: r.build())
+            self.requete?.delegate = self
+            self.garde = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(20))
+                if !Task.isCancelled { self?.suivant(essai) }
+            }
+        }
+        suivre()
+    }
+    private static func habillage(_ m: Media) -> GCKMediaMetadata {
+        let d = GCKMediaMetadata(metadataType: .generic)
+        d.setString(m.titre, forKey: kGCKMetadataKeyTitle); d.setString(m.sousTitre, forKey: kGCKMetadataKeySubtitle)
+        // Une affiche venue du serveur de l'abonnement donnerait son adresse à la télé.
+        if let i = m.image, let u = URL(string: i), u.scheme == "https", u.host()?.hasSuffix(".tmdb.org") == true { d.addImage(GCKImage(url: u, width: 480, height: 720)) }
+        return d
+    }
+    /// Un même échec arrive parfois deux fois : le numéro évite de sauter un essai.
+    private func suivant(_ n: Int) { guard !aLu, n == rang else { return }; rang += 1; essayer() }
+    @ObservationIgnored private var essaiRequete = -1
+    nonisolated func request(_ r: GCKRequest, didFailWithError e: GCKError) { MainActor.assumeIsolated { if r === requete { suivant(essaiRequete) } } }
+
+    // MARK: état de la télé
+
+    nonisolated func remoteMediaClient(_ c: GCKRemoteMediaClient, didUpdate s: GCKMediaStatus?) { MainActor.assumeIsolated { changer(s) } }
+    private func changer(_ s: GCKMediaStatus?) {
+        guard let s else { return }
+        if media == nil {
+            // L'appli a été relancée pendant que la télé jouait : on retrouve la télécommande.
+            guard let i = s.mediaInformation, s.playerState != .idle else { return }
+            media = Media(id: "tele", titre: i.metadata?.string(forKey: kGCKMetadataKeyTitle) ?? "Lecture en cours", sousTitre: i.metadata?.string(forKey: kGCKMetadataKeySubtitle) ?? "",
+                          image: (i.metadata?.images().first as? GCKImage)?.url.absoluteString, contexte: .externe(direct: i.streamType == .live), flux: [])
+            aLu = true; suivre()
+        }
+        switch s.playerState {
+        case .playing: garde?.cancel(); aLu = true; etat = .lecture
+        case .paused: garde?.cancel(); etat = .pause
+        case .buffering, .loading: etat = .chargement
+        case .idle:
+            if s.idleReason == .finished { noterPosition(fin: true); etat = .fini }
+            if s.idleReason == .error { if aLu { aLu = false; if media?.enDirect == false { depart = position }; essayer() } else { suivant(essaiRequete) } }
+        default: break
+        }
+        if let d = s.mediaInformation?.streamDuration, d.isFinite, d > 0, media?.enDirect == false { duree = d }
+        let l = s.mediaInformation?.mediaTracks ?? []
+        func noms(_ t: GCKMediaTrackType) -> [Piste] {
+            l.filter { $0.type == t }.map { p in
+                Piste(id: p.identifier, nom: p.name ?? p.languageCode.flatMap { Locale(identifier: "fr_FR").localizedString(forLanguageCode: $0)?.capitalized } ?? "Piste \(p.identifier)")
+            }
+        }
+        pistes = noms(.audio); textes = noms(.text)
+        actives = Set((s.activeTrackIDs ?? []).map(\.intValue))
+    }
+    private func suivre() {
+        horloge?.cancel()
+        horloge = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                guard self.etat == .lecture, let c = self.client else { continue }
+                let p = c.approximateStreamPosition()
+                if p.isFinite { self.position = p }
+                if abs(self.position - self.derniereNote) > 60 { self.noterPosition() }
+            }
+        }
+    }
+    private func noterPosition(fin: Bool = false) {
+        guard let media, let duree, aLu else { return }
+        derniereNote = position; noter?(media, fin ? duree : position, duree)
+    }
+
+    // MARK: commandes
+
+    func pauseOuLecture() { if etat == .pause { client?.play() } else { client?.pause() } }
+    func allerA(_ s: Double) {
+        let o = GCKMediaSeekOptions(); o.interval = max(0, s)
+        position = o.interval; client?.seek(with: o)
+    }
+    func sauter(_ s: Double) { allerA(min(position + s, (duree ?? .infinity) - 2)) }
+    func regler(_ v: Float) { volume = v; session?.setDeviceVolume(v) }
+    func activer(_ p: Piste?, parmi l: [Piste]) {
+        var a = actives.subtracting(l.map(\.id))
+        if let p { a.insert(p.id) }
+        client?.setActiveTrackIDs(a.map { NSNumber(value: $0) })
+    }
+}
+
+/// Le bouton officiel, qui liste les appareils du Wi-Fi.
+struct BoutonDiffusion: UIViewRepresentable {
+    /// Le bouton de Google se cache tant qu'il n'a rien trouvé, alors que c'est lui qui lance la recherche.
+    final class ToujoursVisible: GCKUICastButton { override var isHidden: Bool { get { false } set { super.isHidden = false } } }
+    func makeUIView(context: Context) -> GCKUICastButton {
+        let b = ToujoursVisible(frame: CGRect(x: 0, y: 0, width: 24, height: 24))
+        b.tintColor = .white
+        b.accessibilityIdentifier = "chromecast"
+        return b
+    }
+    func updateUIView(_ b: GCKUICastButton, context: Context) {}
+}

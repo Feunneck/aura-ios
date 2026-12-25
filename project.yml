@@ -1,0 +1,80 @@
+name: Aura
+options:
+  bundleIdPrefix: io.aura
+  deploymentTarget: {iOS: "18.0"}
+  createIntermediateGroups: true
+packages:
+  GoogleCast: {url: "https://github.com/googlecast/google-cast-ios-sdk", exactVersion: 4.8.6}
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.8.2"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  Aura:
+    type: application
+    platform: iOS
+    sources: [App, Partage]
+    dependencies:
+      - {package: GoogleCast, product: GoogleCastDynamic}
+      - {framework: Vendor/MobileVLCKit.xcframework, embed: true}
+      - {target: AuraWidgets, embed: true}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.aura.lecteur
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_ENTITLEMENTS: Aura.entitlements
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Aura
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: fr
+        UILaunchScreen: {}
+        UIUserInterfaceStyle: Dark
+        UIBackgroundModes: [audio, fetch]
+        BGTaskSchedulerPermittedIdentifiers: [io.aura.lecteur.actualiser]
+        CFBundleURLTypes: [{CFBundleURLName: io.aura.lecteur, CFBundleURLSchemes: [aura]}]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        # Beaucoup de serveurs Xtream ne proposent que http
+        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
+        NSLocalNetworkUsageDescription: Pour trouver ton Chromecast, lui envoyer la vidéo, et échanger tes favoris avec Aura TV.
+        NSBonjourServices: [_googlecast._tcp, _CC1AD845._googlecast._tcp, _auratvprefs._tcp]
+        NSFaceIDUsageDescription: Pour afficher les catégories adultes.
+  AuraWidgets:
+    type: app-extension
+    platform: iOS
+    sources: [Widgets, Partage]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.aura.lecteur.widgets
+        CODE_SIGN_ENTITLEMENTS: Aura.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Aura
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: fr
+        NSExtension: {NSExtensionPointIdentifier: com.apple.widgetkit-extension}
+  AuraTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    dependencies: [{target: Aura}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: YES}}
+  AuraUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies: [{target: Aura}]
+    settings: {base: {GENERATE_INFOPLIST_FILE: YES}}
+schemes:
+  Aura:
+    build: {targets: {Aura: all, AuraTests: [test], AuraUITests: [test]}}
+    test: {targets: [AuraTests, AuraUITests]}

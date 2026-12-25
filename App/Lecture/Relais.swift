@@ -1,0 +1,203 @@
+import AVFoundation
+import Foundation
+import Network
+
+/// Petit serveur sur l'iPhone, réservé au Chromecast : il va chercher la vidéo chez le fournisseur et la lui repasse
+/// avec les autorisations attendues. Il n'accepte que les adresses portant un jeton tiré au hasard à chaque diffusion.
+final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let file = DispatchQueue(label: "io.aura.lecteur.relais")
+    private var ecoute: NWListener?
+    private var jeton = ""
+    private var guichet = Guichet()
+    private var clients: [Int: Client] = [:]
+    private var session: URLSession!
+
+    init(configuration: URLSessionConfiguration = .ephemeral) {
+        super.init()
+        configuration.timeoutIntervalForRequest = 30
+        configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
+        configuration.httpMaximumConnectionsPerHost = 6
+        let q = OperationQueue(); q.underlyingQueue = file; q.maxConcurrentOperationCount = 1
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: q)
+    }
+
+    /// Démarre et rend l'adresse que la télé doit ouvrir.
+    func servir(_ url: URL, hote: String) async -> URL? {
+        guard let port = await demarrer() else { return nil }
+        guard url.scheme?.hasPrefix("http") == true else { return nil }
+        let c = file.sync { Manifeste.chemin(jeton, guichet.numero(url), url) }
+        return URL(string: "http://\(hote):\(port)" + c)
+    }
+    private func demarrer() async -> UInt16? {
+        await withCheckedContinuation { suite in
+            file.async {
+                if let p = self.ecoute?.port?.rawValue, self.ecoute?.state == .ready { suite.resume(returning: p); return }
+                self.ecoute?.cancel()
+                let reseau = NWParameters.tcp; reseau.prohibitedInterfaceTypes = [.cellular]
+                guard let e = try? NWListener(using: reseau) else { suite.resume(returning: nil); return }
+                self.jeton = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+                self.guichet = Guichet()
+                self.ecoute = e
+                var rendu = false
+                e.stateUpdateHandler = { s in
+                    guard !rendu else { return }
+                    switch s {
+                    case .ready: rendu = true; suite.resume(returning: e.port?.rawValue)
+                    case .failed, .cancelled: rendu = true; suite.resume(returning: nil)
+                    default: break
+                    }
+                }
+                // Une écoute qui n'aboutit pas (réseau local refusé) ne doit pas bloquer la diffusion.
+                self.file.asyncAfter(deadline: .now() + 4) { if !rendu { rendu = true; e.cancel(); suite.resume(returning: nil) } }
+                e.newConnectionHandler = { [weak self] c in self?.accueillir(c) }
+                e.start(queue: self.file)
+            }
+        }
+    }
+    func arreter() {
+        file.async {
+            self.ecoute?.cancel(); self.ecoute = nil; self.jeton = ""; self.guichet = Guichet()
+            for (_, c) in self.clients { c.tache?.cancel(); c.lien.cancel() }
+            self.clients = [:]
+        }
+    }
+
+    private final class Client {
+        let lien: NWConnection
+        var tache: URLSessionDataTask?
+        var tampon = Data()
+        var liste = false
+        var url: URL
+        var origine: URL
+        var enAttente = 0
+        var suspendue = false
+        init(_ l: NWConnection, _ u: URL) { lien = l; url = u; origine = u }
+    }
+
+    private func accueillir(_ c: NWConnection) { guard c.voisin else { c.cancel(); return }; c.start(queue: file); lireRequete(c, Data()) }
+    private func lireRequete(_ c: NWConnection, _ deja: Data) {
+        c.receive(minimumIncompleteLength: 1, maximumLength: 16_384) { [weak self] d, _, fini, erreur in
+            guard let self else { c.cancel(); return }
+            let tout = deja + (d ?? Data())
+            if let r = tout.range(of: Data("\r\n\r\n".utf8)) { self.traiter(c, String(decoding: tout[..<r.lowerBound], as: UTF8.self)) }
+            else if fini || erreur != nil || tout.count > 32_768 { c.cancel() }
+            else { self.lireRequete(c, tout) }
+        }
+    }
+    private func traiter(_ c: NWConnection, _ requete: String) {
+        let lignes = requete.components(separatedBy: "\r\n"), mots = (lignes.first ?? "").split(separator: " ").map(String.init)
+        guard mots.count >= 2 else { c.cancel(); return }
+        if mots[0] == "OPTIONS" { repondre(c, 204, ["Content-Length": "0"]); return }
+        let p = mots[1].split(separator: "/").map(String.init)
+        guard ["GET", "HEAD"].contains(mots[0]), p.count >= 2, !jeton.isEmpty, p[0] == jeton, let url = guichet.adresse(p[1]) else { repondre(c, 404, ["Content-Length": "0"]); return }
+        var r = URLRequest(url: url)
+        r.httpMethod = mots[0]
+        for l in lignes.dropFirst() where l.lowercased().hasPrefix("range:") { r.setValue(l.dropFirst(6).trimmingCharacters(in: .whitespaces), forHTTPHeaderField: "Range") }
+        r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        let k = Client(c, url), t = session.dataTask(with: r)
+        k.tache = t
+        clients[t.taskIdentifier] = k
+        // La télé a raccroché : on libère aussitôt la connexion au fournisseur.
+        c.stateUpdateHandler = { [weak self] s in
+            switch s { case .failed, .cancelled: t.cancel(); self?.clients[t.taskIdentifier] = nil; default: break }
+        }
+        t.resume()
+    }
+    private static let mots = [200: "OK", 204: "No Content", 206: "Partial Content", 404: "Not Found", 416: "Range Not Satisfiable", 502: "Bad Gateway"]
+    private func tete(_ code: Int, _ plus: [String: String]) -> Data {
+        var t = "HTTP/1.1 \(code) \(Self.mots[code] ?? "Status")\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: GET, HEAD, OPTIONS\r\nAccess-Control-Expose-Headers: *\r\nConnection: close\r\n"
+        for (k, v) in plus { t += "\(k): \(v)\r\n" }
+        return Data((t + "\r\n").utf8)
+    }
+    private func repondre(_ c: NWConnection, _ code: Int, _ plus: [String: String], _ corps: Data = Data()) {
+        c.send(content: tete(code, plus) + corps, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+    }
+
+    // MARK: réponse du fournisseur
+
+    func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive r: URLResponse, completionHandler suite: @escaping (URLSession.ResponseDisposition) -> Void) {
+        guard let k = clients[t.taskIdentifier], let h = r as? HTTPURLResponse else { suite(.cancel); return }
+        k.url = h.url ?? k.url
+        let type = h.value(forHTTPHeaderField: "Content-Type")
+        k.liste = (200..<300).contains(h.statusCode) && (Manifeste.estListe(type: type, url: k.url) || k.origine.pathExtension.lowercased() == "m3u8")
+        if !k.liste {
+            var e = ["Content-Type": Self.type(type, k.url)]
+            for n in ["Content-Length", "Content-Range", "Accept-Ranges"] { if let v = h.value(forHTTPHeaderField: n) { e[n] = v } }
+            envoyer(k, tete(h.statusCode, e))
+        }
+        suite(.allow)
+    }
+    /// Beaucoup de serveurs annoncent « octet-stream », que le Chromecast refuse.
+    static func type(_ annonce: String?, _ url: URL) -> String {
+        if let a = annonce?.lowercased(), a.hasPrefix("video/") || a.hasPrefix("audio/") || a.hasPrefix("text/vtt") { return a }
+        return switch url.pathExtension.lowercased() { case "ts": "video/mp2t"; case "mp4", "m4s", "m4v": "video/mp4"; case "mkv": "video/x-matroska"; case "aac": "audio/aac"; case "vtt": "text/vtt"; default: annonce ?? "application/octet-stream" }
+    }
+    private func envoyer(_ k: Client, _ d: Data) {
+        k.enAttente += d.count
+        // La télé lit moins vite que le serveur n'envoie : on freine au-delà de 4 Mo pour ne pas remplir la mémoire.
+        if k.enAttente > 4_000_000, !k.suspendue { k.suspendue = true; k.tache?.suspend() }
+        k.lien.send(content: d, completion: .contentProcessed { [weak k] _ in
+            guard let k else { return }
+            k.enAttente -= d.count
+            if k.suspendue, k.enAttente < 1_000_000 { k.suspendue = false; k.tache?.resume() }
+        })
+    }
+    func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive d: Data) {
+        guard let k = clients[t.taskIdentifier] else { return }
+        guard k.liste else { envoyer(k, d); return }
+        k.tampon.append(d)
+        // Un serveur qui renvoie le film entier à la place d'une liste remplirait la mémoire de l'iPhone.
+        if !Manifeste.commence(k.tampon) || k.tampon.count > 8_000_000 { clients[t.taskIdentifier] = nil; t.cancel(); repondre(k.lien, 502, ["Content-Length": "0"]) }
+    }
+    func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) {
+        guard let k = clients.removeValue(forKey: t.taskIdentifier) else { return }
+        if k.liste, e == nil {
+            let texte = String(decoding: k.tampon, as: UTF8.self)
+            let corps = Data(Manifeste.recrire(texte, base: k.url) { $0.scheme?.hasPrefix("http") == true ? Manifeste.chemin(jeton, guichet.numero($0), $0) : "" }.utf8)
+            repondre(k.lien, 200, ["Content-Type": "application/x-mpegURL", "Cache-Control": "no-store", "Content-Length": "\(corps.count)"], corps)
+        } else if t.response == nil || k.liste { repondre(k.lien, 502, ["Content-Length": "0"]) }
+        else { k.lien.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in k.lien.cancel() }) }
+    }
+
+    /// Adresse de l'iPhone sur le Wi-Fi.
+    static func adresseWifi() -> String? {
+        var tete: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&tete) == 0 else { return nil }
+        defer { freeifaddrs(tete) }
+        var p = tete, trouve: String?
+        while let i = p {
+            defer { p = i.pointee.ifa_next }
+            guard let a = i.pointee.ifa_addr, a.pointee.sa_family == UInt8(AF_INET), String(cString: i.pointee.ifa_name) == "en0" else { continue }
+            var h = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            if getnameinfo(a, socklen_t(a.pointee.sa_len), &h, socklen_t(h.count), nil, 0, NI_NUMERICHOST) == 0 { trouve = String(cString: h) }
+        }
+        return trouve
+    }
+}
+
+extension NWConnection {
+    var ipv6: Bool { if case .hostPort(.ipv6, _) = endpoint { true } else { false } }
+    /// L'autre bout est un appareil du réseau local, pas une adresse d'internet.
+    var voisin: Bool { if case .hostPort(let h, _) = endpoint { Voisinage.admet("\(h)") } else { false } }
+}
+
+/// Un silence joué en boucle : iOS laisse alors l'appli relayer la vidéo quand l'écran s'éteint.
+@MainActor final class Veilleuse {
+    private var player: AVAudioPlayer?
+    func allumer() {
+        guard player == nil else { return }
+        try? AVAudioSession.sharedInstance().setCategory(.playback, options: .mixWithOthers)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        player = try? AVAudioPlayer(data: Self.silence)
+        player?.numberOfLoops = -1; player?.volume = 0.01; player?.play()
+    }
+    func eteindre() { player?.stop(); player = nil }
+    /// Une seconde de silence au format WAV, 8 kHz mono.
+    static let silence: Data = {
+        var d = Data()
+        func e<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        d.append(Data("RIFF".utf8)); e(UInt32(36 + 16_000)); d.append(Data("WAVEfmt ".utf8)); e(UInt32(16)); e(UInt16(1)); e(UInt16(1)); e(UInt32(8000)); e(UInt32(16_000)); e(UInt16(2)); e(UInt16(16))
+        d.append(Data("data".utf8)); e(UInt32(16_000)); d.append(Data(count: 16_000))
+        return d
+    }()
+}

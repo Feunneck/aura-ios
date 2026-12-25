@@ -1,0 +1,92 @@
+name: Compiler Aura
+on:
+  push:
+    branches-ignore: [resultats]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+concurrency: {group: "aura-${{ github.ref }}", cancel-in-progress: true}
+# Lecture seule partout ; seul le dépôt des résultats, qui n'exécute aucun code du projet, peut écrire.
+permissions: {contents: read}
+jobs:
+  aura:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      # Outils épinglés par empreinte : une étiquette de version peut être déplacée, pas un commit.
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with: {persist-credentials: false}
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: |
+            Vendor
+            paquets
+          key: lecteurs-vlc3.7.5-cast4.8.6
+      - name: Lecteur VLC officiel
+        continue-on-error: true
+        run: |
+          [ -d Vendor/MobileVLCKit.xcframework ] && exit 0
+          curl -fsSL --retry 3 -o vlc.txz https://download.videolan.org/pub/cocoapods/prod/MobileVLCKit-3.7.5-a213fd11-6de05adc.tar.xz
+          echo "a76f7a6cfcde4209b56f943e6e18400659d8a7a93ff482f8b1d059468d11e6be  vlc.txz" | shasum -a 256 -c
+          mkdir -p Vendor && tar xf vlc.txz && mv MobileVLCKit-binary/MobileVLCKit.xcframework Vendor/ && rm -rf vlc.txz MobileVLCKit-binary Vendor/MobileVLCKit.xcframework/*/dSYMs
+          python3 - <<'E'
+          import plistlib
+          p='Vendor/MobileVLCKit.xcframework/Info.plist';d=plistlib.load(open(p,'rb'))
+          for l in d['AvailableLibraries']: l.pop('DebugSymbolsPath',None)
+          plistlib.dump(d,open(p,'wb'))
+          E
+      - name: Préparer le projet
+        run: |
+          mkdir -p sortie
+          (xcodebuild -version; HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen; xcodegen generate) 2>&1 | tail -20 | tee sortie/preparation.txt
+      # Les échecs sont lus sur la branche « resultats » : pas de mail à chaque essai.
+      - name: Appli pour iPhone (non signée, AltStore la signe)
+        id: appli
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          xcodebuild -project Aura.xcodeproj -scheme Aura -clonedSourcePackagesDirPath paquets -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=${{ github.run_number }} build > sortie/compilation.txt 2>&1
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Aura.app Payload/
+          # Signature vide qui porte seulement le groupe partagé : AltStore le lit, puis signe à sa façon.
+          for f in Payload/Aura.app/Frameworks/*; do codesign -f -s - "$f"; done
+          codesign -f -s - --entitlements Aura.entitlements Payload/Aura.app/PlugIns/AuraWidgets.appex
+          codesign -f -s - --entitlements Aura.entitlements Payload/Aura.app
+          codesign -d --entitlements - Payload/Aura.app/PlugIns/AuraWidgets.appex > sortie/droits.txt 2>&1
+          zip -qry sortie/Aura.ipa Payload
+      - name: Tests et captures sur iPhone simulé
+        id: tests
+        if: steps.appli.outcome == 'success'
+        continue-on-error: true
+        env:
+          # Les parcours d'écran prennent plus de la moitié du temps : seulement si le message contient [complet].
+          LEGER: ${{ contains(github.event.head_commit.message, '[complet]') && ' ' || '-skip-testing:AuraUITests' }}
+        run: |
+          set -o pipefail
+          ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices'];l=[(r,x['name'],x['udid']) for r in d for x in d[r] if 'iOS' in r and 'iPhone' in x['name']]
+          l.sort(key=lambda t:([int(n) for n in t[0].split('iOS-')[1].split('-')],'Pro Max' in t[1],t[1]));print(l[-1][2]);print(l[-1],file=sys.stderr)")
+          xcodebuild -project Aura.xcodeproj -scheme Aura -clonedSourcePackagesDirPath paquets -destination "id=$ID" -derivedDataPath build-sim -parallel-testing-enabled NO $LEGER test > sortie/tests.txt 2>&1
+      - name: Rassembler les résultats
+        if: always()
+        run: |
+          mkdir -p sortie/captures && cp /tmp/captures/* sortie/captures/ 2>/dev/null || true
+          for f in sortie/captures/*.png; do [ -f "$f" ] && sips -Z 1400 "$f" >/dev/null; done
+          for t in compilation tests; do [ -f sortie/$t.txt ] && { grep -nE "error:|warning: .*\.swift|\*\* |Test Case.*(passed|failed)|Executed " sortie/$t.txt | sort -u -t: -k2 | tail -80 > sortie/$t-resume.txt; tail -c 60000 sortie/$t.txt > x && mv x sortie/$t.txt; }; done
+          echo "appli:${{ steps.appli.outcome }} tests:${{ steps.tests.outcome }} ${{ github.sha }} build ${{ github.run_number }}" > sortie/etat.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with: {name: sortie, path: sortie, retention-days: 1}
+  depot:
+    needs: aura
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with: {name: sortie, path: sortie}
+      - name: Déposer les résultats
+        env: {JETON: "${{ github.token }}"}
+        run: |
+          cd sortie && git init -q -b resultats && git add -A && git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -qm "Résultats ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${JETON}@github.com/${{ github.repository }}.git" resultats

@@ -1,0 +1,220 @@
+import XCTest
+@testable import Aura
+
+/// Un faux fournisseur, pour vérifier le relais de bout en bout sans réseau.
+final class FauxServeur: URLProtocol {
+    nonisolated(unsafe) static var entetes: [String: String] = [:]
+    nonisolated(unsafe) static var reponses: [String: (Int, String, Data)] = [:]
+    override class func canInit(with r: URLRequest) -> Bool { ["origine.test", "faux.test"].contains(r.url?.host) }
+    override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
+    override func startLoading() {
+        let u = request.url!
+        var code = 200, h = ["Content-Type": "application/octet-stream"], d = Data()
+        if u.host == "faux.test" { let r = Self.reponses[u.path] ?? (404, "text/plain", Data()); code = r.0; h["Content-Type"] = r.1; h["Content-Length"] = "\(r.2.count)"; d = r.2 }
+        else { switch u.path {
+        case "/live/1.m3u8": h["Content-Type"] = "application/x-mpegURL"; d = Data("#EXTM3U\n#EXTINF:6,\nseg.ts?x=1\n".utf8)
+        case "/piege.m3u8": d = Data(repeating: 0x47, count: 200_000)
+        case "/live/seg.ts": d = Data(repeating: 7, count: 3_000_000)
+        case "/film.mp4": Self.entetes = request.allHTTPHeaderFields ?? [:]; code = 206; h["Content-Range"] = "bytes 5-9/100"; h["Content-Length"] = "5"; d = Data("56789".utf8)
+        default: code = 404
+        } }
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: u, statusCode: code, httpVersion: "HTTP/1.1", headerFields: h)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: d); client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
+final class AuraTests: XCTestCase {
+    func testRelais() async throws {
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FauxServeur.self]
+        let r = Relais(configuration: c); defer { r.arreter() }
+        let servie = await r.servir(URL(string: "http://origine.test/live/1.m3u8")!, hote: "127.0.0.1")
+        let u = try XCTUnwrap(servie)
+        let (d, rep) = try await URLSession.shared.data(from: u)
+        let h = rep as! HTTPURLResponse
+        XCTAssertEqual(h.statusCode, 200); XCTAssertEqual(h.value(forHTTPHeaderField: "Access-Control-Allow-Origin"), "*"); XCTAssertEqual(h.value(forHTTPHeaderField: "Content-Type"), "application/x-mpegURL")
+        let ligne = try XCTUnwrap(String(decoding: d, as: UTF8.self).split(separator: "\n").last.map(String.init))
+        XCTAssertFalse(ligne.contains("origine.test")); XCTAssertFalse(u.absoluteString.contains(Data("http://origine".utf8).base64EncodedString().prefix(12)))
+        let (seg, rs) = try await URLSession.shared.data(from: URL(string: ligne, relativeTo: u)!)
+        XCTAssertEqual(seg.count, 3_000_000); XCTAssertEqual((rs as! HTTPURLResponse).value(forHTTPHeaderField: "Content-Type"), "video/mp2t")
+
+        let film = await r.servir(URL(string: "http://origine.test/film.mp4")!, hote: "127.0.0.1")
+        var q = URLRequest(url: try XCTUnwrap(film)); q.setValue("bytes=5-9", forHTTPHeaderField: "Range")
+        let (m, rm) = try await URLSession.shared.data(for: q)
+        XCTAssertEqual(String(decoding: m, as: UTF8.self), "56789"); XCTAssertEqual((rm as! HTTPURLResponse).statusCode, 206); XCTAssertEqual(FauxServeur.entetes["Range"], "bytes=5-9")
+
+        // Un serveur qui renvoie de la vidéo à la place d'une liste : refus immédiat, rien n'est gardé.
+        let piege = await r.servir(URL(string: "http://origine.test/piege.m3u8")!, hote: "127.0.0.1")
+        let (_, rp) = try await URLSession.shared.data(from: XCTUnwrap(piege))
+        XCTAssertEqual((rp as! HTTPURLResponse).statusCode, 502)
+
+        // Sans le jeton, rien ne sort.
+        var p = URLComponents(url: u, resolvingAgainstBaseURL: false)!; p.path = "/devine/" + u.pathComponents[2] + "/flux.m3u8"
+        let (_, refus) = try await URLSession.shared.data(from: p.url!)
+        XCTAssertEqual((refus as! HTTPURLResponse).statusCode, 404)
+        // Avec le jeton, seules les adresses du flux en cours sont ouvertes.
+        p.path = "/" + u.pathComponents[1] + "/" + Data("http://ailleurs.test/".utf8).base64EncodedString() + "/flux.ts"
+        let (_, autre) = try await URLSession.shared.data(from: p.url!)
+        XCTAssertEqual((autre as! HTTPURLResponse).statusCode, 404)
+    }
+
+    @MainActor func testMagasin() async throws {
+        let d = UserDefaults(suiteName: UUID().uuidString)!
+        let m = Magasin(reglages: d); await m.ouvrirDemo()
+        XCTAssertEqual(m.vitrine.nbPostes, 15); XCTAssertEqual(m.postesFavoris.count, 3)
+        let p = m.vitrine.direct[0].elements
+        m.basculerFavori(p[1]); m.deplacerFavoris(IndexSet(integer: 3), 0)
+        XCTAssertEqual(m.postesFavoris.first?.id, p[1].id)
+        m.noterVue(p[3]); m.noterVue(p[2]); m.noterVue(p[3]); XCTAssertEqual(m.postesRecents.map(\.id), [p[3].id, p[2].id])
+        XCTAssertEqual(m.media(p[0], variante: 9003).flux.first?.chaine, 9003)
+        XCTAssertEqual(m.media(p[0]).flux.first?.chaine, 9002); m.choisir(p[0].variantes.first { $0.poids == 4 }, p[0]); XCTAssertEqual(m.media(p[0]).flux.first?.chaine, 9003); m.choisir(nil, p[0])
+
+        let f = m.vitrine.filmsRecents[0], media = m.media(f)
+        m.noter(media, 10, 6000); XCTAssertNil(m.reprise(film: f))
+        m.noter(media, 600, 6000); XCTAssertEqual(m.reprise(film: f)?.position, 600)
+        let s = m.vitrine.seriesRecentes[0], e = try await m.details(.serie(s)).episodes
+        m.noter(m.media(s, e[0], e), 900, 3000)
+        XCTAssertEqual(m.enCours.map(\.titre), [s.titre, f.titre]); XCTAssertEqual(m.media(s, e[0], e).suivant?.id, e[1].id)
+        m.marquerVu(Array(e.prefix(3)), s, true); XCTAssertEqual(m.derniere(serie: s)?.episode?.numero, 3); m.marquerVu(Array(e.prefix(3)), s, false); m.noter(m.media(s, e[0], e), 900, 3000)
+        // Épisode fini : le suivant est proposé, puis disparaît avec la série quand on la retire.
+        m.noter(m.media(s, e[0], e), 2990, 3000); XCTAssertEqual(m.enCours.first { $0.oeuvre.estSerie }?.episode?.id, e[1].id)
+        m.oublier(m.enCours.first { $0.oeuvre.estSerie }!); XCTAssertFalse(m.enCours.contains { $0.oeuvre.estSerie }); XCTAssertEqual(m.reprise(s, e[0])?.terminee, true)
+        m.noter(m.media(s, e[0], e), 900, 3000)
+        XCTAssertEqual(m.versions(.film(f)).count, 3); m.choisir(f.versions[2], .film(f)); XCTAssertEqual(m.version(.film(f)).id, f.versions[2].id)
+        m.noter(media, 5900, 6000); XCTAssertEqual(m.enCours.map(\.titre), [s.titre])
+
+        await m.finirEcritures()
+        let autre = Magasin(reglages: d); await autre.ouvrirDemo()
+        XCTAssertEqual(autre.postesFavoris.first?.id, p[1].id); XCTAssertEqual(autre.enCours.count, 1)
+    }
+    /// Lancement : l'accueil s'affiche avec un extrait, puis les listes complètes le remplacent sans que rien ne bouge.
+    @MainActor func testOuvertureRapide() async throws {
+        let d = UserDefaults(suiteName: UUID().uuidString)!
+        let a = Magasin(reglages: d); await a.ouvrirCache(SourceDemo()); await a.actualiser()
+        a.basculerFavori(a.vitrine.tousPostes[9]); a.basculerListe(.serie(a.vitrine.toutesSeries.last!))
+        await a.ecrireCache().value; await a.garderAccueil()
+        let b = Magasin(reglages: d); await b.ouvrirCache(SourceDemo())
+        XCTAssertTrue(b.partiel); XCTAssertEqual(b.vitrine.une, a.vitrine.une); XCTAssertEqual(b.vitrine.filmsRecents, a.vitrine.filmsRecents); XCTAssertEqual(b.vitrine.filmsNotes, a.vitrine.filmsNotes)
+        XCTAssertEqual(b.postesFavoris, a.postesFavoris); XCTAssertEqual(b.oeuvresListe, a.oeuvresListe)
+        await b.attendreTout()
+        XCTAssertFalse(b.partiel); XCTAssertEqual(b.vitrine.nbPostes, a.vitrine.nbPostes); XCTAssertEqual(b.vitrine.nbFilms, a.vitrine.nbFilms); XCTAssertGreaterThan(b.vitrine.numero, 0)
+        // Se déconnecter pendant la lecture ne doit pas ramener les listes de l'ancien compte.
+        let c = Magasin(reglages: d); await c.ouvrirCache(SourceDemo()); c.deconnecter(); try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(c.vitrine.nbPostes, 0); XCTAssertFalse(c.connecte)
+    }
+    @MainActor func testRogner() {
+        let f = UIGraphicsImageRendererFormat(); f.scale = 1
+        let i = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200), format: f).image { c in UIColor.red.setFill(); c.fill(CGRect(x: 40, y: 80, width: 120, height: 30)) }
+        let r = Images.rogner(i); XCTAssertEqual(r.size.width, 120, accuracy: 1); XCTAssertEqual(r.size.height, 30, accuracy: 1)
+        let h = UIGraphicsImageRenderer(size: CGSize(width: 200, height: 200), format: f).image { c in UIColor.red.setFill(); c.fill(CGRect(x: 0, y: 10, width: 60, height: 20)) }
+        XCTAssertEqual(Images.rogner(h).size.height, 20, accuracy: 1)
+    }
+    /// Se déconnecter pendant une lecture ne touche pas à l'historique conservé.
+    @MainActor func testDeconnexionEnLecture() async throws {
+        let d = UserDefaults(suiteName: UUID().uuidString)!
+        let m = Magasin(reglages: d); await m.ouvrirDemo()
+        let f = try XCTUnwrap(m.vitrine.films.first?.elements.first), x = m.media(f)
+        m.deconnecter(); m.noter(x, 600, 5000); await m.finirEcritures()
+        XCTAssertTrue(m.reprises.isEmpty); XCTAssertTrue(d.dictionaryRepresentation().keys.filter { $0.contains("reprises") }.isEmpty)
+    }
+    @MainActor func testSansImages() throws {
+        let j = #"{"a":{"position":1,"episode":{"image":"http://serveur.test/x.jpg","titre":"T"},"suivant":{"image":"http://serveur.test/y.jpg"}}}"#
+        let t = String(decoding: Magasin.sansImages(Data(j.utf8)), as: UTF8.self)
+        XCTAssertFalse(t.contains("serveur.test")); XCTAssertTrue(t.contains("titre"))
+        XCTAssertFalse(Reprise(position: 1e300, duree: 5, date: .now).plausible); XCTAssertTrue(Reprise(position: 60, duree: 5000, date: .now).plausible)
+    }
+    func testRythme() {
+        let d = UserDefaults(suiteName: UUID().uuidString)!
+        var r = Rythme(d); r.zap(100); XCTAssertEqual(r.delai(100), Rythme.vif)
+        r.zap(100.5); XCTAssertEqual(r.delai(100.5), Rythme.prudent, "zapping en rafale"); r.zap(110); XCTAssertEqual(r.delai(110), Rythme.vif)
+        r.soupconner(); r.reussite(); r.reussite(); r.soupconner(); r.reussite(); XCTAssertEqual(r.delai(110), Rythme.vif); r.soupconner(); r.zap(120); r.reussite(); XCTAssertEqual(r.delai(120), Rythme.vif, "chaîne morte")
+        for _ in 0..<3 { r.soupconner(); r.innocenter(); r.reussite() }; XCTAssertEqual(r.delai(120), Rythme.vif, "HLS mort, VLC marche")
+        for _ in 0..<2 { r.soupconner(); r.reussite() }; XCTAssertEqual(r.delai(110), Rythme.prudent); XCTAssertEqual(Rythme(d).delai(0), Rythme.prudent)
+        XCTAssertFalse(r.quatreKVLC); r.noter4K(1, apple: false); r.noter4K(1, apple: false); XCTAssertFalse(r.quatreKVLC); r.noter4K(2, apple: false); XCTAssertTrue(r.quatreKVLC); r.noter4K(3, apple: true); XCTAssertFalse(r.quatreKVLC)
+    }
+    func testRangees() {
+        var l = Rangee.lire("sport,-films,inconnue"); XCTAssertEqual(l.prefix(2).map(\.genre), [.sport, .films]); XCTAssertFalse(l[1].visible); XCTAssertEqual(l.count, Rangee.Genre.allCases.count)
+        l.swapAt(0, 1); XCTAssertEqual(Rangee.lire(Rangee.ecrire(l)), l)
+    }
+    @MainActor func testSauvegarde() async throws {
+        let a = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!), b = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!)
+        a.langue = "vo"; a.ranger(a.rangees.reversed())
+        let u = try XCTUnwrap(a.exporter()); XCTAssertTrue(b.importer(u)); XCTAssertEqual(b.langue, "vo"); XCTAssertEqual(b.rangees, a.rangees)
+    }
+    func testSilence() { XCTAssertEqual(Veilleuse.silence.count, 44 + 16_000) }
+    func testTaillesAffiches() {
+        XCTAssertEqual(Images.adapter("https://image.tmdb.org/t/p/w600_and_h900_bestv2/x.jpg", 340), "https://image.tmdb.org/t/p/w342/x.jpg")
+        XCTAssertEqual(Images.adapter("http://a.test/x.jpg", 340), "http://a.test/x.jpg")
+    }
+    /// Pause du direct : la liste du fournisseur est copiée, puis redonnée au lecteur par l'iPhone lui-même.
+    func testEnregistreur() async throws {
+        FauxServeur.reponses = ["/live/d.m3u8": (200, "application/x-mpegURL", Data("#EXTM3U\n#EXT-X-TARGETDURATION:4\n#EXT-X-MEDIA-SEQUENCE:7\n#EXTINF:4,\na7.ts\n#EXTINF:3.5,\na8.ts\n".utf8)),
+                                "/live/a7.ts": (200, "video/mp2t", Data("sept".utf8)), "/live/a8.ts": (200, "video/mp2t", Data("huit!".utf8))]
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FauxServeur.self]
+        let e = Enregistreur(URL(string: "http://faux.test/live/d.m3u8")!, configuration: c)
+        e.demarrer(); defer { e.arreter() }
+        for _ in 0..<50 where e.duree < 7 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(e.duree, 7.5, accuracy: 0.01); XCTAssertEqual(e.debutDirect ?? 0, 7.5, accuracy: 0.01)
+        let adresse = await e.adresse(), u = try XCTUnwrap(adresse)
+        let (l, _) = try await URLSession.shared.data(from: u)
+        XCTAssertTrue(String(decoding: l, as: UTF8.self).contains("#EXTINF:3.500,\n1.ts"))
+        var q = URLRequest(url: u.deletingLastPathComponent().appending(path: "1.ts")); q.setValue("bytes=1-2", forHTTPHeaderField: "Range")
+        let (m, r) = try await URLSession.shared.data(for: q)
+        XCTAssertEqual(String(decoding: m, as: UTF8.self), "ui"); XCTAssertEqual((r as? HTTPURLResponse)?.statusCode, 206)
+        let (_, refus) = try await URLSession.shared.data(from: u.deletingLastPathComponent().deletingLastPathComponent().appending(path: "x/1.ts"))
+        XCTAssertEqual((refus as? HTTPURLResponse)?.statusCode, 404)
+    }
+    func testBornes() {
+        XCTAssertEqual(ServeurLocal.bornes("Range: bytes=0-", 10), 0..<10); XCTAssertEqual(ServeurLocal.bornes("range: bytes=-3", 10), 7..<10); XCTAssertEqual(ServeurLocal.bornes("Range: bytes=8-99", 10), 8..<10); XCTAssertNil(ServeurLocal.bornes("Range: bytes=12-", 10))
+    }
+    @MainActor func testTelechargement() async throws {
+        FauxServeur.reponses = ["/movie/a.mp4": (200, "video/mp4", Data(count: 400_000)), "/movie/b.mp4": (404, "text/html", Data("non".utf8))]
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FauxServeur.self]
+        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d, configuration: c)
+        t.wifiSeul = false
+        t.adresse = { URL(string: "http://faux.test/movie/\($0.id == "film-100" ? "a" : "b").mp4") }
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        func media(_ i: Int) -> Media { var x = m.media(m.vitrine.filmParId[i]!); x.flux = [Flux(url: URL(string: "http://faux.test/movie/x.mp4")!, moteur: .natif, format: .mp4)]; return x }
+        t.bloquer(true); t.ajouter(media(100)); t.ajouter(media(101)); XCTAssertEqual(t.liste.map(\.etat), [.attente, .attente])
+        t.bloquer(false)
+        for _ in 0..<60 where t.liste.contains(where: { $0.etat == .attente || $0.etat == .encours }) { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(t.liste.map(\.etat), [.fini, .erreur])
+        // Une fois sur l'iPhone, le fichier passe devant le serveur, mais jamais vers la télé.
+        m.fichierLocal = { t.local($0) }
+        let f = m.media(m.vitrine.filmParId[100]!); XCTAssertEqual(f.flux.first?.url.isFileURL, true); XCTAssertFalse(EnvoiTele.plan(f).contains { $0.url.isFileURL })
+        // L'appli relancée retrouve sa liste.
+        XCTAssertEqual(Telechargements(dossier: d, configuration: .ephemeral).liste.first?.etat, .fini)
+        t.retirer("film-100"); XCTAssertNil(t.local("film-100"))
+    }
+    @MainActor func testEchange() async throws {
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let s = m.vitrine.seriesRecentes[0], e = try await m.details(.serie(s)).episodes, seul = m.postesFavoris.count
+        let tv: Echange.Valeurs = ["aspect": .entier(1), "fav_live": .ensemble(["9003", "9010"]), "fav_vod": .ensemble(["100"]), "watched": .ensemble([]),
+                                   "continue": .texte(Echange.texte([.init(cle: "vod:103", position: 600, duree: 6000, date: .now), .init(cle: "ep:\(s.id):\(e[1].id)", position: 0, duree: 0, date: .now, suivant: true)]))]
+        let r = await m.recevoir(tv)
+        // 9003 est la 4K d'une chaîne déjà favorite : pas de doublon.
+        XCTAssertEqual(m.postesFavoris.count, seul + 1, r); XCTAssertTrue(m.oeuvresListe.contains { $0.id == "film-100" })
+        XCTAssertEqual(m.reprise(film: m.vitrine.filmParId[103]!)?.position, 600); XCTAssertEqual(m.enCours.first { $0.oeuvre.id == s.cleListe }?.episode?.id, e[1].id)
+        let v = m.completer(tv)
+        XCTAssertEqual(v["aspect"], .entier(1)); XCTAssertTrue(Echange.ensemble(v, "fav_live").contains("9003")); XCTAssertEqual(Echange.ensemble(v, "fav_live").count, m.postesFavoris.count)
+        XCTAssertTrue(Echange.reprises(v).contains { $0.cle == "ep:\(s.id):\(e[1].id)" && $0.suivant })
+        m.retenirEchange()
+        // Retiré sur la TV depuis : retiré ici aussi.
+        var apres = v; apres["fav_vod"] = .ensemble(Echange.ensemble(v, "fav_vod").subtracting(["100"])); _ = await m.recevoir(apres)
+        XCTAssertFalse(m.oeuvresListe.contains { $0.id == "film-100" })
+    }
+    func testWidgets() throws { let d = try JSONEncoder().encode(ContenuWidgets.exemple); XCTAssertEqual(try JSONDecoder().decode(ContenuWidgets.self, from: d).films.count, 8); XCTAssertNotNil(ContenuWidgets.dossier, "Le groupe partagé manque") }
+    @MainActor func testChargerGrille() async throws {
+        FauxServeur.reponses = ["/xmltv.php": (200, "text/xml", Data("<tv></tv>".utf8)), "/refus.php": (403, "text/html", Data())]
+        let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [FauxServeur.self]
+        let bon = await Magasin.chargerGrille(URL(string: "http://faux.test/xmltv.php")!, c) { _ in }
+        XCTAssertEqual(try String(contentsOf: bon.get(), encoding: .utf8), "<tv></tv>")
+        let refus = await Magasin.chargerGrille(URL(string: "http://faux.test/refus.php")!, c) { _ in }
+        guard case .failure(let e) = refus else { return XCTFail("Un refus passe pour une réussite") }
+        XCTAssertEqual(e as? ErreurAura, .serveur(403))
+        // Arrêter rend la main tout de suite.
+        let t = Task { await Magasin.chargerGrille(URL(string: "http://10.255.255.1/xmltv.php")!, .ephemeral) { _ in } }
+        try await Task.sleep(for: .milliseconds(300)); t.cancel()
+        guard case .failure = await t.value else { return XCTFail("L'arrêt ne coupe pas le téléchargement") }
+    }
+}
