@@ -40,7 +40,7 @@ struct DirectView: View {
             ScrollView {
                 LazyVStack(spacing: 10, pinnedViews: .sectionHeaders) {
                     Section {
-                        AvisReseau()
+                        AvisReseau(marge: 14)
                         // Au lancement, seules les favorites et les récentes sont déjà complètes.
                         let attend = magasin.partiel && choix != "favoris" && choix != "recents"
                         if attend { ProgressView().controlSize(.large).padding(60) } else if postes.isEmpty { vide(choix) }

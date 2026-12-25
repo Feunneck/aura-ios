@@ -114,6 +114,7 @@ private struct Rond: ViewModifier {
 }
 /// Hors connexion, on mène à ce qui se regarde sans réseau ; sinon, on dit ce que le serveur a répondu.
 struct AvisReseau: View {
+    var marge: CGFloat = 18
     @Environment(Magasin.self) private var magasin
     @Environment(Telechargements.self) private var telechargements
     var body: some View {
@@ -126,7 +127,7 @@ struct AvisReseau: View {
                 }
                 Spacer(minLength: 0)
                 if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Text("Ouvrir").font(.subheadline.weight(.bold)).foregroundStyle(Color.turquoise).frame(minHeight: 44) }.accessibilityLabel("Ouvrir mes téléchargements").accessibilityIdentifier("hors-ligne") }
-            }.padding(.horizontal, 14).padding(.vertical, 8).surface(14).padding(.horizontal, 18)
+            }.padding(.horizontal, 14).padding(.vertical, 8).surface(14).padding(.horizontal, marge)
         } else if let e = magasin.erreur { Avertissement(texte: e) { Task { await magasin.actualiser() } } }
     }
 }

@@ -54,7 +54,7 @@ struct TelechargementsView: View {
                 Section { ForEach(t.liste) { ligne($0) }.onDelete { i in i.map { t.liste[$0].id }.forEach(t.retirer) } } footer: { Text("\(Self.taille(t.place)) sur cet iPhone. Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
             }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
-            Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans AltStore : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
+            Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans AltStore ou l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).navigationTitle("Téléchargements").barrePleine()
     }

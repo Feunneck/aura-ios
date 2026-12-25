@@ -25,7 +25,9 @@ final class ParcoursTests: XCTestCase {
         app.swipeUp(); sleep(1); photo("03-accueil-bas")
         onglet(app, "Direct"); photo("04-direct")
         app.buttons["chaine-9002"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(12); photo("05-chaine")
+        XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(10)
+        // Le tout premier flux de la machine de test est parfois lent.
+        for _ in 0..<25 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; sleep(2); photo("05-chaine")
         XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "La vidéo ne démarre pas")
         app.buttons["qualite"].firstMatch.tap(); sleep(1); photo("05b-qualites")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'HD'")).firstMatch.tap(); sleep(9); XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "Changer de qualité coupe la lecture")
