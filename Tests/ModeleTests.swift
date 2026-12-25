@@ -161,6 +161,13 @@ final class ModeleTests: XCTestCase {
         XCTAssertTrue(Manifeste.commence(Data("#EXT".utf8))); XCTAssertTrue(Manifeste.commence(Data([0xEF, 0xBB, 0xBF]) + Data("\r\n#EXTM3U\n".utf8))); XCTAssertFalse(Manifeste.commence(Data(repeating: 0x47, count: 188)))
         for (h, oui) in [("192.168.1.20", true), ("10.0.0.4", true), ("172.20.1.1", true), ("127.0.0.1", true), ("::1", true), ("fe80::1%en0", true), ("::ffff:192.168.0.3", true), ("8.8.8.8", false), ("172.32.0.1", false), ("100.64.0.2", false), ("2a01:cb00::1", false), ("192.168.1", false), ("", false)] { XCTAssertEqual(Voisinage.admet(h), oui, h) }
     }
+    func testFiltres() {
+        func f(_ i: Int, _ a: Int?, _ n: Double?, _ p: Int) -> Oeuvre { .film(Film(titre: "F\(i)", cle: "f\(i)", annee: a, affiche: nil, note: n, ajout: 0, tmdb: 0, versions: [Version(id: i, nom: "", langue: nil, poids: p, format: "mp4", categorie: "")], bandeAnnonce: nil)) }
+        let l = [f(1, 2024, 8, 4), f(2, 2010, 7.5, 3), f(3, nil, 10, 4), f(4, 2022, 6, 3)]
+        func ids(_ x: FiltreOeuvres) -> [String] { x.appliquer(l, vus: ["film-1"]).map(\.id) }
+        XCTAssertEqual(ids([]).count, 4); XCTAssertEqual(ids(.nonVus), ["film-2", "film-3", "film-4"]); XCTAssertEqual(ids(.quatreK), ["film-1", "film-3"])
+        XCTAssertEqual(ids(.recents), ["film-1", "film-4"]); XCTAssertEqual(ids(.notes), ["film-1", "film-2"]); XCTAssertEqual(ids([.nonVus, .quatreK]), ["film-3"])
+    }
     func testPlanTele() {
         let s = SourceXtream(compte: compte), p = Poste.regrouper([Chaine(id: 1, nom: "Un FHD", logo: nil, categorie: ""), Chaine(id: 2, nom: "Un SD", logo: nil, categorie: "")], categories: [:], vers: [:])[0]
         let m = Media(id: "x", titre: "", sousTitre: "", image: nil, contexte: .poste(p), flux: p.variantes.flatMap { s.flux(.chaine($0)) })

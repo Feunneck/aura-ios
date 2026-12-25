@@ -51,7 +51,8 @@ final class ParcoursTests: XCTestCase {
         XCTAssertFalse(app.buttons["mini-pause"].exists, "Glisser ne l'arrête pas"); XCTAssertFalse(app.buttons["fermer"].exists, "Le lecteur se rouvre tout seul")
         app.buttons["Programme de Aurore 1"].firstMatch.tap(); sleep(2); photo("07-programme")
         app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); sleep(2)
-        app.buttons["vue-Guide"].firstMatch.tap(); sleep(3); photo("21-guide")
+        sleep(1); app.buttons["vue-Guide"].firstMatch.tap(); sleep(3); photo("21-guide"); XCTAssertTrue(app.buttons["vue-Guide"].firstMatch.isSelected, "Le guide ne s'ouvre pas")
+        app.buttons["toutes"].firstMatch.tap(); sleep(2); photo("44-categories"); app.buttons["Fermer"].firstMatch.tap(); sleep(1)
         app.buttons["vue-Sport"].firstMatch.tap(); sleep(3); photo("22-sport")
         app.buttons["match-d2"].firstMatch.tap(); sleep(2); photo("23-match")
     }
@@ -60,6 +61,7 @@ final class ParcoursTests: XCTestCase {
         onglet(app, "Films"); photo("08-films")
         let genre = app.buttons["Science-fiction"].firstMatch; genre.tap(); sleep(2); photo("42-filtre-centre")
         XCTAssertLessThan(abs(genre.frame.midX - app.windows.firstMatch.frame.midX), 45, "Le filtre choisi n'est pas au milieu")
+        app.buttons["trier"].firstMatch.tap(); sleep(1); photo("45-filtres"); app.buttons["Notés 7 et plus"].firstMatch.tap(); sleep(1); app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)).tap(); sleep(1); photo("46-filtre-actif"); XCTAssertTrue(app.buttons["Tout afficher"].firstMatch.exists, "Le filtre ne s'applique pas")
         app.swipeDown(); app.buttons["Aventure"].firstMatch.tap(); sleep(1); if app.buttons["À la une"].firstMatch.isHittable == false { app.buttons["Catalogue"].firstMatch.tap(); sleep(1) }; app.buttons["À la une"].firstMatch.tap(); sleep(2)
         app.buttons["film-101"].firstMatch.tap(); XCTAssertTrue(app.staticTexts["titre-fiche"].waitForExistence(timeout: 10)); sleep(2); photo("09-film")
         app.buttons["lecture"].tap(); XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(14); photo("10-film-lecture"); XCTAssertGreaterThan(app.windows.firstMatch.frame.width, app.windows.firstMatch.frame.height, "Le film ne passe pas en largeur")
@@ -81,10 +83,10 @@ final class ParcoursTests: XCTestCase {
         onglet(app, "Accueil"); app.buttons["Téléchargements"].firstMatch.tap(); sleep(2); photo("30-telechargements"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
         app.buttons["Réglages"].firstMatch.tap(); sleep(2)
         app.buttons["Widgets de l'écran d'accueil"].firstMatch.tap(); sleep(2); photo("31-widgets"); app.swipeUp(); sleep(1); photo("32-widgets-bas"); app.navigationBars.buttons.firstMatch.tap(); sleep(1)
-        app.buttons["Échanger avec Aura TV"].firstMatch.tap(); sleep(2); photo("33-echange"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); photo("15-reglages"); app.buttons["Rangées de l'accueil"].firstMatch.tap(); sleep(1); photo("24-rangees")
+        app.buttons["Échanger avec Aura TV"].firstMatch.tap(); sleep(2); photo("33-echange"); app.navigationBars.buttons.firstMatch.tap(); sleep(1); photo("15-reglages"); app.swipeUp(); app.swipeUp(); sleep(1); if app.buttons["sauvegarde-complete"].firstMatch.isHittable { app.buttons["sauvegarde-complete"].firstMatch.tap(); sleep(2); photo("43-sauvegarde"); app.buttons["Fermer"].firstMatch.tap(); sleep(1) }; app.swipeDown(); app.swipeDown(); sleep(1); app.buttons["Rangées de l'accueil"].firstMatch.tap(); sleep(1); photo("24-rangees")
         onglet(app, "Recherche")
         let c = app.searchFields.firstMatch; if !c.waitForExistence(timeout: 3) { app.tabBars.buttons["Recherche"].firstMatch.tap() }
-        c.tap(); c.typeText("les"); sleep(2); photo("16-recherche"); c.typeText(" bat"); sleep(3); photo("34-emissions")
+        c.tap(); c.typeText("les"); sleep(2); photo("16-recherche"); app.buttons["vue-Films"].firstMatch.tap(); sleep(2); photo("47-recherche-films"); app.buttons["vue-Tout"].firstMatch.tap(); sleep(1); c.tap(); c.typeText(" bat"); sleep(3); photo("34-emissions")
     }
     @MainActor func test5VLC() {
         let app = ouvrir(["-vlc"]); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40))
@@ -101,6 +103,10 @@ final class ParcoursTests: XCTestCase {
         XCTAssertTrue(app.buttons["fermer"].waitForExistence(timeout: 10)); sleep(24); photo("35-noir")
         app.buttons["Options"].firstMatch.tap(); app.buttons["Infos de lecture"].firstMatch.tap(); sleep(2); photo("36-infos")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'VLC' AND label CONTAINS 'image affichée'")).firstMatch.exists, "VLC n'a pas pris la suite")
+    }
+    @MainActor func test8HorsLigne() {
+        let app = ouvrir(["-horsligne"]); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40)); sleep(2); photo("48-hors-ligne")
+        XCTAssertTrue(app.buttons["hors-ligne"].exists); onglet(app, "Direct"); photo("49-direct-hors-ligne")
     }
     @MainActor func test6Tele() {
         let app = ouvrir(["-tele"]); XCTAssertTrue(app.buttons["Réduire"].waitForExistence(timeout: 40)); sleep(2); photo("19-tele")

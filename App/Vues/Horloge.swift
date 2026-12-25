@@ -31,5 +31,9 @@ struct MenuListe: View {
     var body: some View {
         let dedans = magasin.estDansListe(oeuvre)
         Button(dedans ? "Retirer de ma liste" : "Ajouter à ma liste", systemImage: dedans ? "checkmark" : "plus") { magasin.basculerListe(oeuvre) }
+        if case .film(let f) = oeuvre {
+            let vu = magasin.vus.contains(oeuvre.id)
+            Button(vu ? "Marquer comme non vu" : "Marquer comme vu", systemImage: vu ? "eye.slash" : "eye") { magasin.marquerVu(f, !vu) }
+        }
     }
 }

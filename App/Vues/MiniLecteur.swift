@@ -77,7 +77,7 @@ struct MiniLecteur: View {
     }
     private var enPanne: Bool { if case .erreur = lecteur.etat { true } else { false } }
     private func detail(_ m: Media, _ p: Programme?) -> String {
-        if enPanne { return "Ne répond pas" }
+        if case .erreur(let e) = lecteur.etat { return e.contains("ailleurs") ? "Abonnement utilisé ailleurs" : "Ne répond pas" }
         if lecteur.etat == .attente, let i = lecteur.info { return i }
         if lecteur.enDiffere { return lecteur.etat == .pause ? "Direct en pause" : "En différé" }
         if m.enDirect { return p == nil ? "En direct" : m.poste?.nom ?? m.titre }

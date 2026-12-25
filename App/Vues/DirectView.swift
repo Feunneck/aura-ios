@@ -10,6 +10,7 @@ struct DirectView: View {
     @State private var trier = false
     @State private var vue = Vue.chaines
     @State private var jour = 0
+    @State private var choisir = false
 
     var body: some View {
         let v = magasin.vitrine
@@ -30,6 +31,7 @@ struct DirectView: View {
         }
         .sheet(item: $fiche) { ChaineView(poste: $0) }
         .sheet(isPresented: $trier) { TriFavoris() }
+        .sheet(isPresented: $choisir) { ChoixRayon(titre: "Catégories de chaînes", memoire: "direct", lignes: v.direct.map { ChoixRayon.Ligne(id: $0.id, nom: $0.categorie.nom, nombre: $0.elements.count) }, choix: $rayon) }
         .sensoryFeedback(.selection, trigger: rayon).sensoryFeedback(.selection, trigger: moment)
     }
 
@@ -38,7 +40,7 @@ struct DirectView: View {
             ScrollView {
                 LazyVStack(spacing: 10, pinnedViews: .sectionHeaders) {
                     Section {
-                        if let e = magasin.erreur { Avertissement(texte: e) { Task { await magasin.actualiser() } } }
+                        AvisReseau()
                         // Au lancement, seules les favorites et les récentes sont déjà complètes.
                         let attend = magasin.partiel && choix != "favoris" && choix != "recents"
                         if attend { ProgressView().controlSize(.large).padding(60) } else if postes.isEmpty { vide(choix) }
@@ -74,10 +76,13 @@ struct DirectView: View {
         }.padding(.vertical, 5).background { FondCale() }
     }
     private func pastilles(_ v: Vitrine, _ choix: String?) -> some View {
-        RangeeFiltres(actif: choix ?? "") {
+        HStack(spacing: 0) {
+        Button { choisir = true } label: { BoutFiltres(icone: "list.bullet") }.buttonStyle(Enfonce()).padding(.leading, 10).accessibilityLabel("Toutes les catégories").accessibilityIdentifier("toutes")
+        RangeeFiltres(actif: choix ?? "", marge: 8) {
             Pastille(texte: "Favoris", icone: "heart.fill", active: choix == "favoris") { rayon = "favoris" }.id("favoris")
             if !magasin.recents.isEmpty { Pastille(texte: "Récentes", icone: "clock.fill", active: choix == "recents") { rayon = "recents" }.id("recents") }
             ForEach(v.direct) { r in Pastille(texte: r.categorie.nom, active: choix == r.id) { rayon = r.id }.id(r.id) }
+        }
         }
     }
     @ViewBuilder private func vide(_ choix: String?) -> some View {

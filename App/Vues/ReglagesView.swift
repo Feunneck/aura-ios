@@ -11,7 +11,7 @@ struct ReglagesView: View {
     @State private var message: String?
     @State private var sauvegarde: URL?
     @State private var importer = false
-    @State private var retour: String?
+    @State private var complete = false
     private let fr = Locale(identifier: "fr_FR")
 
     var body: some View {
@@ -75,9 +75,10 @@ struct ReglagesView: View {
                 } else { LabeledContent("OpenSubtitles", value: "Activé"); Button("Retirer la clé", role: .destructive) { magasin.enregistrerOpenSubtitles(nil) } }
             } header: { Text("Sous-titres en ligne") } footer: { Text("Facultatif : pendant un film ou un épisode, menu « … » puis « Chercher des sous-titres ». La clé est gratuite sur opensubtitles.com et reste dans le trousseau.") }.listRowBackground(Color.carte)
             Section {
-                if let u = sauvegarde { ShareLink(item: u) { Text("Enregistrer la sauvegarde") } } else { Button("Préparer une sauvegarde") { sauvegarde = magasin.exporter() } }
+                if !magasin.demo || ProcessInfo.processInfo.arguments.contains("-commandes") { Button("Sauvegarde complète avec mot de passe") { complete = true }.accessibilityIdentifier("sauvegarde-complete") }
+                if let u = sauvegarde { ShareLink(item: u) { Text("Enregistrer la sauvegarde simple") } } else { Button("Sauvegarde simple, sans identifiants") { sauvegarde = magasin.exporter() } }
                 Button("Restaurer une sauvegarde") { importer = true }
-            } header: { Text("Sauvegarde") } footer: { Text("Favoris, liste, reprises, qualités et réglages. Ni tes identifiants ni ta clé n'y figurent.") }.listRowBackground(Color.carte)
+            } header: { Text("Sauvegarde") } footer: { Text("La complète remet tout en une fois : serveur, identifiants, clés, favoris, reprises et réglages. La simple n'a ni identifiants ni clés.") }.listRowBackground(Color.carte)
             Section("Abonnement et informations") {
                 NavigationLink(value: Etape.service) { Titre("État du service", "waveform.path.ecg") }
                 LabeledContent { Text(magasin.serveurAffiche) } label: { Titre("Serveur", "server.rack") }
@@ -92,12 +93,9 @@ struct ReglagesView: View {
                 Button(magasin.demo ? "Quitter la démonstration" : "Se déconnecter", role: .destructive) { confirmer = true }
             } footer: { Text("Aura ne fournit aucun contenu : elle lit ceux de ton propre abonnement.\nVersion \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "") · lecteurs AVPlayer et VLC (VLCKit, licence LGPL 2.1) · génériques : TheIntroDB") }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).navigationTitle("Réglages")
+        .scrollContentBackground(.hidden).navigationTitle("Réglages").barrePleine()
         .task { await rappels.actualiser() }
-        .fileImporter(isPresented: $importer, allowedContentTypes: [.propertyList, .data]) { r in
-            if case .success(let u) = r { retour = magasin.importer(u) ? "Sauvegarde restaurée." : "Ce fichier n'est pas une sauvegarde d'Aura." }
-        }
-        .alert(retour ?? "", isPresented: Binding(get: { retour != nil }, set: { if !$0 { retour = nil } })) { Button("OK") {} }
+        .restauration($importer).sheet(isPresented: $complete) { SauvegardeView() }
         .confirmationDialog(magasin.demo ? "Quitter la démonstration ?" : "Se déconnecter ?", isPresented: $confirmer, titleVisibility: .visible) {
             Button(magasin.demo ? "Quitter" : "Se déconnecter", role: .destructive) { withAnimation { magasin.deconnecter() } }
         } message: { if !magasin.demo { Text("Tes identifiants seront effacés de cet iPhone. Tes favoris et ta liste sont conservés.") } }
@@ -134,7 +132,7 @@ struct CategoriesView: View {
             Section { ForEach(l) { c in Toggle(c.nom, isOn: Binding(get: { !magasin.estMasquee(type, c) }, set: { magasin.masquer(type, [c], !$0) })) } }.listRowBackground(Color.carte)
         }
         .searchable(text: $recherche, placement: .navigationBarDrawer(displayMode: .always), prompt: "FR, sport, cinéma…").autocorrectionDisabled()
-        .scrollContentBackground(.hidden).background { FondAura() }.navigationTitle(titre).navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden).background { FondAura() }.navigationTitle(titre).barrePleine()
     }
 }
 
@@ -149,7 +147,7 @@ struct RangeesView: View {
             } footer: { Text("Fais glisser pour changer l'ordre.") }.listRowBackground(Color.carte)
             Button("Rétablir l'ordre d'origine") { magasin.ranger(Rangee.lire(nil)) }.listRowBackground(Color.carte)
         }
-        .environment(\.editMode, .constant(.active)).scrollContentBackground(.hidden).navigationTitle("Accueil").navigationBarTitleDisplayMode(.inline)
+        .environment(\.editMode, .constant(.active)).scrollContentBackground(.hidden).navigationTitle("Accueil").barrePleine()
     }
 }
 
@@ -173,7 +171,7 @@ struct ServiceView: View {
             } footer: { if let i = infos, let a = i.connexionsActives, let m = i.connexionsMax, a >= m, m > 0 { Text("Tous tes écrans sont pris : arrête la lecture sur un autre appareil si une chaîne refuse de démarrer.") } }.listRowBackground(Color.carte)
             Button("Vérifier à nouveau") { Task { await verifier() } }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).navigationTitle("État du service").navigationBarTitleDisplayMode(.inline).task { await verifier() }
+        .scrollContentBackground(.hidden).navigationTitle("État du service").barrePleine().task { await verifier() }
     }
     private func ligne(_ n: String, _ ok: Bool?, _ t: String) -> some View {
         LabeledContent { HStack { if ok == nil { ProgressView() } else { Text(t).multilineTextAlignment(.trailing); Image(systemName: ok! ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(ok! ? .green : .orange) } } } label: { Text(n) }

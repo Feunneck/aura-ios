@@ -117,6 +117,33 @@ final class AuraTests: XCTestCase {
         m.deconnecter(); m.noter(x, 600, 5000); await m.finirEcritures()
         XCTAssertTrue(m.reprises.isEmpty); XCTAssertTrue(d.dictionaryRepresentation().keys.filter { $0.contains("reprises") }.isEmpty)
     }
+    /// Vu et entamé se lisent sur les affiches ; marquer comme vu vaut pour toutes les versions.
+    @MainActor func testVus() async throws {
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let f = m.vitrine.filmsRecents[0]
+        m.noter(m.media(f), 1000, 5000); XCTAssertEqual(m.entames[f.cleListe], 0.2); XCTAssertFalse(m.vus.contains(f.cleListe))
+        m.marquerVu(f, true); XCTAssertTrue(m.vus.contains(f.cleListe)); XCTAssertNil(m.entames[f.cleListe]); XCTAssertNil(m.reprise(film: f)); XCTAssertTrue(m.enCours.isEmpty)
+        m.marquerVu(f, false); XCTAssertFalse(m.vus.contains(f.cleListe))
+        let p = m.vitrine.direct[0].elements; XCTAssertNil(m.precedente(p[0])); m.noterVue(p[1]); m.noterVue(p[0]); XCTAssertEqual(m.precedente(p[0])?.id, p[1].id); m.noterVue(p[1]); XCTAssertEqual(m.precedente(p[1])?.id, p[0].id)
+        let r = m.vitrine.chercher("les", max: 1); XCTAssertEqual(r.films.count, 1); XCTAssertGreaterThan(r.nbFilms, 1)
+        XCTAssertNil(Magasin.occupation(InfosCompte(expiration: nil, connexionsMax: 1, connexionsActives: 0))); XCTAssertNil(Magasin.occupation(InfosCompte(expiration: nil, connexionsMax: 0, connexionsActives: 3)))
+        XCTAssertNotNil(Magasin.occupation(InfosCompte(expiration: nil, connexionsMax: 1, connexionsActives: 1)))
+        m.reseauCher = { true }; XCTAssertEqual(m.delaiCatalogue, 86400); m.reseauCher = { false }; XCTAssertEqual(m.delaiCatalogue, 21600)
+    }
+    /// Le fichier complet : rien de lisible sans le mot de passe, et la moindre altération se voit.
+    @MainActor func testSauvegardeScellee() async throws {
+        let clair = try PropertyListSerialization.data(fromPropertyList: ["aura": 1, "langue": "vo", "note": "http://serveur.test/secret"] as [String: Any], format: .xml, options: 0)
+        let f = try XCTUnwrap(Scelle.fermer(clair, "mot de passé"))
+        XCTAssertTrue(Scelle.estScelle(f)); XCTAssertFalse(Scelle.estScelle(clair)); XCTAssertNil(f.range(of: Data("serveur.test".utf8)))
+        XCTAssertNotEqual(f, Scelle.fermer(clair, "mot de passé"), "un sel neuf à chaque fois")
+        XCTAssertEqual(Scelle.ouvrir(f, "mot de passe\u{301}"), clair, "le même accent, saisi autrement"); XCTAssertNil(Scelle.ouvrir(f, "mot de passe"))
+        var g = f; g[g.count - 20] ^= 1; XCTAssertNil(Scelle.ouvrir(g, "mot de passé"))
+        g = f; g[8] = 0xFF; XCTAssertNil(Scelle.ouvrir(g, "mot de passé")); XCTAssertNil(Scelle.ouvrir(f.prefix(40), "x"))
+        let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!)
+        let refus = await m.restaurer(f, "faux"); XCTAssertNotNil(refus); XCTAssertEqual(m.langue, "vf")
+        let bon = await m.restaurer(f, "mot de passé"); XCTAssertNil(bon); XCTAssertEqual(m.langue, "vo")
+        await m.ouvrirDemo(); let demo = await m.exporterComplet("12345678"); XCTAssertNil(demo)
+    }
     @MainActor func testSansImages() throws {
         let j = #"{"a":{"position":1,"episode":{"image":"http://serveur.test/x.jpg","titre":"T"},"suivant":{"image":"http://serveur.test/y.jpg"}}}"#
         let t = String(decoding: Magasin.sansImages(Data(j.utf8)), as: UTF8.self)
@@ -139,7 +166,7 @@ final class AuraTests: XCTestCase {
     @MainActor func testSauvegarde() async throws {
         let a = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!), b = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!)
         a.langue = "vo"; a.ranger(a.rangees.reversed())
-        let u = try XCTUnwrap(a.exporter()); XCTAssertTrue(b.importer(u)); XCTAssertEqual(b.langue, "vo"); XCTAssertEqual(b.rangees, a.rangees)
+        let u = try XCTUnwrap(a.exporter()); XCTAssertTrue(b.importer(try XCTUnwrap(Magasin.lireFichier(u)))); XCTAssertEqual(b.langue, "vo"); XCTAssertEqual(b.rangees, a.rangees)
     }
     func testSilence() { XCTAssertEqual(Veilleuse.silence.count, 44 + 16_000) }
     func testTaillesAffiches() {

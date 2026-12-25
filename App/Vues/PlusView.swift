@@ -56,7 +56,7 @@ struct TelechargementsView: View {
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans AltStore : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).navigationTitle("Téléchargements").navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden).navigationTitle("Téléchargements").barrePleine()
     }
     static func taille(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
     private func ligne(_ x: Telecharge) -> some View {
@@ -127,7 +127,7 @@ struct EchangeView: View {
                 }
             } header: { Text("Renvoyer") } footer: { Text(reseau.recues == nil ? "Reçois d'abord ceux de la TV : l'iPhone lui rendra ainsi ses propres réglages intacts, avec tes nouveautés." : "Garde cette page ouverte pendant l'envoi.") }.listRowBackground(Color.carte)
         }
-        .scrollContentBackground(.hidden).navigationTitle("Aura TV").navigationBarTitleDisplayMode(.inline)
+        .scrollContentBackground(.hidden).navigationTitle("Aura TV").barrePleine()
         .onAppear { reseau.chercher() }.onDisappear { reseau.arreter() }
     }
 }
@@ -157,7 +157,7 @@ struct WidgetsView: View {
                 Text("« Reprendre » et « En direct » existent aussi pour l'écran verrouillé.").font(.footnote).foregroundStyle(.secondary)
             }.padding(18)
         }
-        .navigationTitle("Widgets").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("Widgets").barrePleine()
         .task { if let c = ContenuWidgets.lire(), !c.films.isEmpty, !magasin.demo { contenu = c } }
     }
     private func pas(_ n: String, _ t: String) -> some View { HStack(alignment: .firstTextBaseline, spacing: 11) { Text(n).font(.headline.weight(.black)).foregroundStyle(LinearGradient.aura); Text(t).font(.subheadline) } }

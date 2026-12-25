@@ -6,6 +6,7 @@ struct ConnexionView: View {
     @State private var utilisateur = ""
     @State private var motDePasse = ""
     @State private var enCours = false
+    @State private var restaurer = false
     @State private var erreur: String?
     @FocusState private var champ: Int?
 
@@ -31,6 +32,7 @@ struct ConnexionView: View {
                         .frame(maxWidth: .infinity, minHeight: 52).background(LinearGradient.bouton, in: Capsule()).foregroundStyle(.white)
                 }
                 .disabled(compte == nil || enCours).opacity(compte == nil ? 0.45 : 1).accessibilityIdentifier("connexion")
+                Button { restaurer = true } label: { Label("Restaurer une sauvegarde", systemImage: "arrow.counterclockwise").frame(maxWidth: .infinity, minHeight: 48).surface(24) }.disabled(enCours).accessibilityIdentifier("restaurer")
                 Button("Découvrir avec des contenus de démonstration") { Task { await magasin.ouvrirDemo() } }.font(.callout).frame(minHeight: 44)
                 if let compte, compte.serveur.scheme != "https" {
                     Label("Adresse en http : tes identifiants circulent en clair sur le réseau. Si ton fournisseur propose une adresse https, préfère-la.", systemImage: "lock.open")
@@ -41,7 +43,7 @@ struct ConnexionView: View {
             }
             .padding(.horizontal, 24).padding(.bottom, 32).frame(maxWidth: 520).frame(maxWidth: .infinity)
         }
-        .scrollDismissesKeyboard(.interactively).background { FondAura() }
+        .restauration($restaurer).scrollDismissesKeyboard(.interactively).background { FondAura() }
     }
 
     private func ligne(_ titre: String, texte: Binding<String>, n: Int) -> some View {

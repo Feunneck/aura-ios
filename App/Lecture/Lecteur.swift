@@ -268,6 +268,17 @@ final class Lecteur {
         }
     }
 
+    /// Un seul écran par abonnement : quand rien ne démarre, un autre appareil en lecture est la première cause.
+    @ObservationIgnored var diagnostiquer: () async -> String? = { nil }
+    private func expliquer() {
+        guard let id = media?.id, media?.flux.first?.url.isFileURL == false else { return }
+        Task { [weak self] in
+            // Le serveur compte encore notre propre essai pendant un instant.
+            try? await Task.sleep(for: .seconds(2.5))
+            guard let self, case .erreur = self.etat, self.media?.id == id, let t = await self.diagnostiquer() else { return }
+            if case .erreur = self.etat, self.media?.id == id { self.etat = .erreur(t) }
+        }
+    }
     /// Un nouveau départ demandé à la main : le chrono repart.
     private func chronoZero() { demande = Self.temps }
     private func bientotApresCoupure() { ferme = Self.temps; etat = .attente; bientot(0.7) }
@@ -275,6 +286,7 @@ final class Lecteur {
         guard media != nil, let f = file.first else {
             info = nil
             etat = .erreur(dernierMotif ?? (media?.enDirect == false ? "Ce contenu ne répond pas pour le moment." : "Cette chaîne ne répond pas pour le moment."))
+            expliquer()
             return
         }
         // Le fichier local ne marche pas : on passe par le serveur, donc plus de téléchargement en même temps.

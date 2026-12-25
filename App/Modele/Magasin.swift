@@ -43,8 +43,12 @@ final class Magasin {
     private(set) var oeuvresListe: [Oeuvre] = []
     private(set) var enCours: [EnCours] = []
     private(set) var nouveauxEpisodes: [Serie] = []
+    /// Films terminés et films entamés, pour les repères des affiches.
+    private(set) var vus: Set<String> = []
+    private(set) var entames: [String: Double] = [:]
     /// Ce que la dernière actualisation n'a pas pu lire (« les films »).
     private(set) var manques: [String] = []
+    @ObservationIgnored var reseauCher: () -> Bool = { Reseau.partage.cher }
     /// Une vidéo joue : pas de gros téléchargement maintenant.
     @ObservationIgnored var occupe: () -> Bool = { false }
     /// Certains serveurs ne disent pas quelles chaînes ont un programme : on les interroge alors toutes.
@@ -125,11 +129,13 @@ final class Magasin {
         brancher(s, demo: false)
         reste = Task { await lireCache(); if !Task.isCancelled { partiel = false; refaire() } }
     }
+    /// Six heures en Wi-Fi, une journée en 4G ou 5G : les listes complètes pèsent lourd. Une liste incomplète, elle, n'attend pas.
+    var delaiCatalogue: Double { reseauCher() && !reglages.bool(forKey: cle("incomplet")) ? 24 * 3600 : 6 * 3600 }
     /// Au lancement, le cache suffit s'il est récent : l'accueil s'affiche sans attendre.
     func actualiserSiBesoin() async {
         await attendreTout()
         guard !demo, connecte, !occupe() else { return }
-        if Date.now.timeIntervalSince(catalogue.date) > 6 * 3600 { await actualiser() }
+        if Date.now.timeIntervalSince(catalogue.date) > delaiCatalogue { await actualiser() }
         else if tendances.isEmpty { await chargerTendances() }
         if infos == nil, let i = try? await source?.infos() { infos = i }
         await actualiserGuide()
@@ -142,6 +148,15 @@ final class Magasin {
         infos = i
         brancher(s, demo: false)
         await actualiser()
+    }
+    /// La phrase à montrer si tous les écrans de l'abonnement sont pris.
+    func occupation() async -> String? {
+        guard !demo, let i = try? await source?.infos() else { return nil }
+        return Self.occupation(i)
+    }
+    nonisolated static func occupation(_ i: InfosCompte) -> String? {
+        guard let a = i.connexionsActives, let m = i.connexionsMax, m > 0, a >= m else { return nil }
+        return "Ton abonnement semble déjà utilisé ailleurs (\(a) écran\(a > 1 ? "s" : "") sur \(m)). Arrête la lecture sur l'autre appareil, puis réessaie."
     }
     func ouvrirDemo() async { brancher(SourceDemo(), demo: true); await actualiser() }
     func deconnecter() {
@@ -195,6 +210,7 @@ final class Magasin {
         manques = trous
         if rates < 3 {
             // S'il manque quelque chose, on réessaie dans une demi-heure plutôt que dans six.
+            reglages.set(!trous.isEmpty, forKey: cle("incomplet"))
             catalogue.date = trous.isEmpty ? .now : .now.addingTimeInterval(-5.5 * 3600)
             if !demo { ecrireCache(); await garderAccueil() }
         }
@@ -251,6 +267,13 @@ final class Magasin {
         func poser<T: Equatable>(_ k: ReferenceWritableKeyPath<Magasin, T>, _ v: T) { if self[keyPath: k] != v { self[keyPath: k] = v } }
         poser(\.postesFavoris, unique(favoris)); poser(\.postesRecents, unique(recents)); poser(\.oeuvresListe, lireListe())
         poser(\.enCours, lireEnCours()); poser(\.nouveauxEpisodes, lireNouveaux())
+        var finis = Set<String>(), debuts: [String: Double] = [:]
+        for r in reprises.values {
+            guard let i = r.film, let f = vitrine.filmParId[i] else { continue }
+            // Au vingtième près : une carte ne se redessine pas toutes les dix secondes.
+            if r.terminee { finis.insert(f.cleListe) } else { debuts[f.cleListe] = max(0.05, (r.avancement * 20).rounded() / 20) }
+        }
+        poser(\.vus, finis); poser(\.entames, debuts)
         apresChangement()
     }
     func estFavori(_ p: Poste) -> Bool { p.variantes.contains { favoris.contains($0.id) } }
@@ -272,6 +295,9 @@ final class Magasin {
         recents = Array(([p.id] + recents.filter { !ids.contains($0) }).prefix(16))
         reglages.set(recents, forKey: cle("recents")); refaire()
     }
+
+    /// La dernière chaîne regardée avant celle-ci.
+    func precedente(_ p: Poste?) -> Poste? { p.flatMap { p in postesRecents.first { $0.id != p.id } } }
 
     func programmes(_ p: Poste) async -> [Programme] {
         let c = p.pourGuide
@@ -486,25 +512,72 @@ final class Magasin {
         guard let o = try? JSONSerialization.jsonObject(with: d) else { return Data() }
         return (try? JSONSerialization.data(withJSONObject: purger(o))) ?? Data()
     }
-    func exporter() -> URL? {
+    private func contenu() -> [String: Any] {
         var d: [String: Any] = ["aura": 1]
         for k in Self.clesSauvees { if let v = reglages.object(forKey: k) { d[k] = v } }
         // Les vignettes d'épisodes peuvent porter l'adresse du serveur : elles restent sur l'iPhone.
         if let x = d["reprises"] as? Data { d["reprises"] = Self.sansImages(x) }
+        return d
+    }
+    func exporter() -> URL? {
         let u = URL.temporaryDirectory.appending(path: "Aura sauvegarde.plist")
-        guard let x = try? PropertyListSerialization.data(fromPropertyList: d, format: .xml, options: 0), (try? x.write(to: u)) != nil else { return nil }
+        guard let x = try? PropertyListSerialization.data(fromPropertyList: contenu(), format: .xml, options: 0), (try? x.write(to: u)) != nil else { return nil }
         return u
     }
-    func importer(_ u: URL) -> Bool {
+    /// Avec le serveur, les identifiants et les clés : uniquement dans un fichier fermé par un mot de passe.
+    func exporterComplet(_ mot: String) async -> URL? {
+        guard !demo, let compte = (source as? SourceXtream)?.compte, let c = try? JSONEncoder().encode(compte) else { return nil }
+        await ecriture?.value
+        var d = contenu(); d["compte"] = c
+        var cles: [String: String] = [:]
+        for k in Self.services { cles[k] = Coffre.secret(k) }
+        d["cles"] = cles
+        guard let x = try? PropertyListSerialization.data(fromPropertyList: d, format: .binary, options: 0) else { return nil }
+        let jour = Date.now.formatted(.iso8601.year().month().day())
+        return await Task.detached(priority: .userInitiated) {
+            let u = URL.temporaryDirectory.appending(path: "Aura complete \(jour).aura")
+            guard let f = Scelle.fermer(x, mot), (try? f.write(to: u, options: .atomic)) != nil else { return nil }
+            return u
+        }.value
+    }
+    private static let services = ["tmdb", "opensubtitles"]
+    static func lireFichier(_ u: URL) -> Data? {
         let acces = u.startAccessingSecurityScopedResource()
         defer { if acces { u.stopAccessingSecurityScopedResource() } }
-        guard let x = try? Data(contentsOf: u), let d = try? PropertyListSerialization.propertyList(from: x, format: nil) as? [String: Any], d["aura"] != nil else { return false }
+        guard let n = try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize, n < 60_000_000 else { return nil }
+        return try? Data(contentsOf: u)
+    }
+    private static func lireContenu(_ x: Data) -> [String: Any]? {
+        guard let d = try? PropertyListSerialization.propertyList(from: x, format: nil) as? [String: Any], d["aura"] != nil else { return nil }
+        return d
+    }
+    private func appliquer(_ d: [String: Any]) {
         // Ce qui manque dans une vieille sauvegarde n'a pas été retiré : le prochain échange avec la TV repart de zéro.
         reglages.removeObject(forKey: cle("echange"))
         for k in Self.clesSauvees { if let v = d[k] { reglages.set(v, forKey: k) } }
         chargerReglages()
-        if let source { brancher(source, demo: demo); Task { await preparer() } }
+    }
+    private func relire() { if let source { brancher(source, demo: demo); Task { await preparer() } } }
+    func importer(_ x: Data) -> Bool {
+        guard let d = Self.lireContenu(x) else { return false }
+        appliquer(d); relire()
         return true
+    }
+    /// Rend nil si tout est revenu, sinon la phrase à montrer. Rien n'est touché tant que le serveur n'a pas accepté le compte.
+    func restaurer(_ x: Data, _ mot: String) async -> String? {
+        guard let clair = await Task.detached(priority: .userInitiated, operation: { Scelle.ouvrir(x, mot) }).value else { return "Mot de passe incorrect, ou fichier abîmé." }
+        guard let d = Self.lireContenu(clair) else { return "Ce fichier n'est pas une sauvegarde d'Aura." }
+        let compte = (d["compte"] as? Data).flatMap { try? JSONDecoder().decode(Compte.self, from: $0) }
+        let change = compte != nil && compte != (source as? SourceXtream)?.compte
+        if change, let compte {
+            do { _ = try await SourceXtream(compte: compte).infos() } catch { return "Rien n'a été modifié : \(error.localizedDescription)" }
+            if connecte { deconnecter() }
+        }
+        await ecriture?.value
+        for (k, v) in d["cles"] as? [String: String] ?? [:] where Self.services.contains(k) { Coffre.secret(k, v) }
+        appliquer(d)
+        guard change, let compte else { relire(); return nil }
+        do { try await connecter(compte); return nil } catch { return "Les réglages sont revenus, mais la connexion a échoué : \(error.localizedDescription)" }
     }
 
     // MARK: reprise
@@ -534,6 +607,11 @@ final class Magasin {
         case .film(let f): for v in f.versions { reprises["film-\(v.id)"] = nil }
         case .serie(let s): for (k, r) in reprises where s.versions.contains(where: { $0.id == r.serie }) { if r.terminee { reprises[k]?.suivant = nil } else { reprises[k] = nil } }
         }
+        enregistrerReprises()
+    }
+    func marquerVu(_ f: Film, _ vu: Bool) {
+        for v in f.versions { reprises["film-\(v.id)"] = nil }
+        if vu { reprises["film-\(f.id)"] = Reprise(film: f.id, position: 5400, duree: 5400, date: .now) }
         enregistrerReprises()
     }
     func marquerVu(_ l: [Episode], _ s: Serie, _ vu: Bool, parmi tous: [Episode] = []) {

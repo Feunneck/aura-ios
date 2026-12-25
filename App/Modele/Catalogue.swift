@@ -103,12 +103,15 @@ struct Vitrine: Sendable {
         }
     }
 
-    struct Trouvailles: Sendable { var postes: [Poste] = [], films: [Film] = [], series: [Serie] = [], approche = false; var vide: Bool { postes.isEmpty && films.isEmpty && series.isEmpty } }
+    struct Trouvailles: Sendable { var postes: [Poste] = [], films: [Film] = [], series: [Serie] = [], approche = false
+        /// Tout ce qui correspond, au-delà de ce qui est rendu.
+        var nbPostes = 0, nbFilms = 0, nbSeries = 0
+        var vide: Bool { postes.isEmpty && films.isEmpty && series.isEmpty } }
     /// Chaque mot tapé doit commencer un mot du titre. Sans résultat, une ou deux fautes de frappe sont tolérées.
     func chercher(_ texte: String, max: Int = 60) -> Trouvailles {
         let r = texte.pourIndex, mots = r.split(separator: " ").map(String.init)
         guard !mots.isEmpty else { return Trouvailles() }
-        func tri<T>(_ l: [T], _ cle: (T) -> String, _ devant: (T) -> Bool) -> [T] {
+        func tri<T>(_ l: [T], _ cle: (T) -> String, _ devant: (T) -> Bool) -> ([T], Int) {
             let espaces = mots.map { " " + $0 }
             var paquets = [[T]](repeating: [], count: 6)
             for x in l {
@@ -116,14 +119,16 @@ struct Vitrine: Sendable {
                 guard zip(mots, espaces).allSatisfy({ c.hasPrefix($0) || c.contains($1) }) else { continue }
                 paquets[(c == r || c.hasPrefix(r + " ") ? 0 : c.hasPrefix(r) ? 1 : 2) * 2 + (devant(x) ? 0 : 1)].append(x)
             }
-            return Array(paquets.enumerated().flatMap { $0.offset < 2 ? $0.element.sorted { cle($0).count < cle($1).count } : $0.element }.prefix(max))
+            return (Array(paquets.enumerated().flatMap { $0.offset < 2 ? $0.element.sorted { cle($0).count < cle($1).count } : $0.element }.prefix(max)), paquets.reduce(0) { $0 + $1.count })
         }
-        var t = Trouvailles(postes: tri(tousPostes, \.cle, \.francais), films: tri(tousFilms, \.cle) { _ in true }, series: tri(toutesSeries, \.cle) { _ in true })
+        let p = tri(tousPostes, \.cle, \.francais), f = tri(tousFilms, \.cle) { _ in true }, s = tri(toutesSeries, \.cle) { _ in true }
+        var t = Trouvailles(postes: p.0, films: f.0, series: s.0, nbPostes: p.1, nbFilms: f.1, nbSeries: s.1)
         if t.vide, mots.contains(where: { $0.count >= 4 }) {
             func proche<T>(_ l: [T], _ cle: (T) -> String) -> [T] {
                 l.compactMap { x in Fautes.cout(mots, cle(x)).map { (x, $0) } }.sorted { $0.1 < $1.1 }.prefix(20).map(\.0)
             }
             t = Trouvailles(postes: proche(tousPostes, \.cle), films: proche(tousFilms, \.cle), series: proche(toutesSeries, \.cle), approche: true)
+            t.nbPostes = t.postes.count; t.nbFilms = t.films.count; t.nbSeries = t.series.count
         }
         return t
     }
@@ -170,6 +175,23 @@ enum TriOeuvres: String, CaseIterable, Sendable {
         case .note: l.sorted { n($0) > n($1) }
         case .annee: l.sorted { ($0.annee ?? 0) > ($1.annee ?? 0) }
         case .titre: l.sorted { $0.cle < $1.cle }
+        }
+    }
+}
+
+/// Ce qu'on garde d'une grille avant de la trier.
+struct FiltreOeuvres: OptionSet, Hashable, Sendable {
+    let rawValue: Int
+    static let nonVus = FiltreOeuvres(rawValue: 1), quatreK = FiltreOeuvres(rawValue: 2), recents = FiltreOeuvres(rawValue: 4), notes = FiltreOeuvres(rawValue: 8)
+    static let annee = 2020
+    func appliquer(_ l: [Oeuvre], vus: Set<String>) -> [Oeuvre] {
+        guard !isEmpty else { return l }
+        return l.filter { o in
+            if contains(.nonVus), vus.contains(o.id) { return false }
+            if contains(.quatreK), !o.versions.contains(where: { $0.poids == 4 }) { return false }
+            if contains(.recents), (o.annee ?? 0) < Self.annee { return false }
+            if contains(.notes), !(7...9.6).contains(o.note ?? 0) { return false }
+            return true
         }
     }
 }

@@ -19,7 +19,7 @@ final class Images: @unchecked Sendable {
         session = URLSession(configuration: c)
     }
     /// Déconnexion : les adresses d'affiches peuvent porter le nom du serveur.
-    func vider() { memoire.removeAllObjects(); session.configuration.urlCache?.removeAllCachedResponses() }
+    func vider() { memoire.removeAllObjects(); verrou.withLock { echecs = [:] }; session.configuration.urlCache?.removeAllCachedResponses() }
     /// Le site d'affiches le plus courant propose plusieurs largeurs : on demande la plus petite qui suffit.
     static func adapter(_ s: String, _ pixels: CGFloat) -> String {
         guard s.contains("image.tmdb.org/t/p/") else { return s }
@@ -29,17 +29,33 @@ final class Images: @unchecked Sendable {
     private func cle(_ s: String, _ pixels: CGFloat) -> NSString { "\(Int(pixels))|\(s)" as NSString }
     func connue(_ s: String?, _ pixels: CGFloat) -> UIImage? { s.flatMap { memoire.object(forKey: cle($0, pixels)) } }
 
+    // Une adresse morte n'est pas redemandée à chaque passage : elle ferait attendre les bonnes.
+    private let verrou = NSLock()
+    private var echecs: [String: Date] = [:]
+    func ratee(_ s: String?) -> Bool {
+        guard let s else { return false }
+        return verrou.withLock { echecs[s].map { $0.timeIntervalSinceNow > -600 } ?? false }
+    }
+    private func noterEchec(_ s: String) { verrou.withLock { if echecs.count > 2000 { echecs = [:] }; echecs[s] = .now } }
+
     func charger(_ s: String, _ pixels: CGFloat, largeur: CGFloat? = nil, rogner: Bool = false) async -> UIImage? {
         if let i = connue(s, pixels) { return i }
-        for a in [Self.adapter(s, largeur ?? pixels), s] {
-            guard let u = URL(string: a), let (d, r) = try? await session.data(from: u), (r as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true, !Task.isCancelled else {
-                if a == s || Task.isCancelled { return nil } else { continue }
-            }
-            if let i = Self.reduire(d, pixels).map({ rogner ? Self.rogner($0) : $0 }) {
+        if ratee(s) { return nil }
+        for a in Set([Self.adapter(s, largeur ?? pixels), s]).sorted(by: { x, _ in x != s }) {
+            guard let u = URL(string: a) else { continue }
+            do {
+                let (d, r) = try await session.data(from: u)
+                if Task.isCancelled { return nil }
+                guard (r as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true, let i = Self.reduire(d, pixels).map({ rogner ? Self.rogner($0) : $0 }) else { continue }
                 memoire.setObject(i, forKey: cle(s, pixels), cost: Int(i.size.width * i.size.height * i.scale * i.scale * 4))
                 return i
+            } catch {
+                // Défilement rapide ou réseau coupé : l'affiche n'y est pour rien.
+                let c = (error as? URLError)?.code
+                if Task.isCancelled || c == .cancelled || c == .notConnectedToInternet || c == .networkConnectionLost || c == .dataNotAllowed { return nil }
             }
         }
+        noterEchec(s)
         return nil
     }
     private static func reduire(_ d: Data, _ pixels: CGFloat) -> UIImage? {
@@ -95,7 +111,7 @@ struct Affiche: View {
         Color.carte.overlay {
             if let i { Image(uiImage: i).resizable().scaledToFill().transition(.opacity) }
             // Fond neutre pendant le chargement : l'illustration ne sert qu'aux titres sans affiche.
-            else if ratee || image?.hasPrefix("http") != true { Illustration(graine: graine, titre: titreVisible ? titre : "") }
+            else if ratee || Images.partage.ratee(image) || image?.hasPrefix("http") != true { Illustration(graine: graine, titre: titreVisible ? titre : "") }
         }
         .clipped()
         .task(id: image) {

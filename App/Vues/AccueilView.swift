@@ -26,12 +26,12 @@ struct AccueilView: View {
                 entete
                 if !v.une.isEmpty { Une(oeuvres: v.une, teinte: teinte) }
                 else if magasin.chargement { ProgressView("Chargement de ton catalogue…").controlSize(.large).frame(maxWidth: .infinity, minHeight: 380) }
-                if let e = magasin.erreur { Avertissement(texte: e) { Task { await magasin.actualiser() } } }
+                AvisReseau()
                 ForEach(magasin.rangees.filter(\.visible)) { r in rangee(r.genre, v) }
             }.padding(.bottom, 28)
         }
         .background(alignment: .top) {
-            FondTeinte(teinte: teinte)
+            FondTeinte(teinte: teinte).opacity(defile ? 0.35 : 1).animation(.easeOut(duration: 0.35), value: defile)
         }
         .scrollIndicators(.hidden)
         // L'heure et la batterie restent lisibles quand le contenu passe dessous.
@@ -66,7 +66,7 @@ struct AccueilView: View {
             LogoAura(taille: 32)
             Text("Aura").font(.system(size: 26, weight: .heavy, design: .rounded))
             Spacer()
-            if !telechargements.liste.isEmpty { NavigationLink(value: Etape.telechargements) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Téléchargements") }
+            if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Image(systemName: "arrow.down.circle.fill").font(.system(size: 18)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Téléchargements") }
             BoutonDiffusion().frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44)
             NavigationLink(value: Etape.reglages) { Image(systemName: "gearshape.fill").font(.system(size: 17)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(Rond()).frame(minWidth: 44, minHeight: 44) }.accessibilityLabel("Réglages")
         }.padding(.horizontal, 18).padding(.top, 4).padding(.bottom, -14)
@@ -111,6 +111,24 @@ struct AccueilView: View {
 
 private struct Rond: ViewModifier {
     func body(content: Content) -> some View { content.background(.white.opacity(0.09), in: Circle()).overlay { Circle().strokeBorder(.white.opacity(0.12), lineWidth: 1).allowsHitTesting(false) } }
+}
+/// Hors connexion, on mène à ce qui se regarde sans réseau ; sinon, on dit ce que le serveur a répondu.
+struct AvisReseau: View {
+    @Environment(Magasin.self) private var magasin
+    @Environment(Telechargements.self) private var telechargements
+    var body: some View {
+        if !Reseau.partage.enLigne {
+            HStack(spacing: 12) {
+                Image(systemName: "wifi.slash").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Hors connexion").font(.subheadline.weight(.bold))
+                    Text(telechargements.cles.isEmpty ? "Le direct et les films reviendront avec le réseau." : "Tes téléchargements restent disponibles.").font(.footnote).foregroundStyle(.white.opacity(0.65))
+                }
+                Spacer(minLength: 0)
+                if !telechargements.cles.isEmpty { NavigationLink(value: Etape.telechargements) { Text("Ouvrir").font(.subheadline.weight(.bold)).foregroundStyle(Color.turquoise).frame(minHeight: 44) }.accessibilityLabel("Ouvrir mes téléchargements").accessibilityIdentifier("hors-ligne") }
+            }.padding(.horizontal, 14).padding(.vertical, 8).surface(14).padding(.horizontal, 18)
+        } else if let e = magasin.erreur { Avertissement(texte: e) { Task { await magasin.actualiser() } } }
+    }
 }
 struct Avertissement: View {
     let texte: String

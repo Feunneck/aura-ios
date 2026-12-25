@@ -8,6 +8,8 @@ struct CatalogueView: View {
     @State private var tri = TriOeuvres.ajout
     /// Trié hors de l'écran : 13 000 titres ne doivent pas bloquer le doigt.
     @State private var grille: [Oeuvre]?
+    @State private var filtre: FiltreOeuvres = []
+    @State private var choisir = false
 
     private var categories: [Categorie] { type == .films ? magasin.vitrine.films.map(\.categorie) : magasin.vitrine.series.map(\.categorie) }
     var body: some View {
@@ -21,7 +23,15 @@ struct CatalogueView: View {
                             if magasin.partiel || magasin.chargement { ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(70) }
                             else { Vide(icone: films ? "film" : "rectangle.stack", titre: films ? "Aucun film" : "Aucune série", texte: "Ton abonnement n'en propose pas, ou les catégories sont masquées dans les réglages.") }
                         } else if let rayon {
-                            if let grille { GrilleOeuvres(oeuvres: grille, rayon: "cat-" + rayon).padding(.horizontal, 14) }
+                            if let grille {
+                                HStack(spacing: 10) {
+                                    Text("\(grille.count.formatted(.number.locale(Locale(identifier: "fr_FR")))) \(films ? (grille.count > 1 ? "films" : "film") : (grille.count > 1 ? "séries" : "série"))").accessibilityIdentifier("compte")
+                                    Spacer()
+                                    if !filtre.isEmpty { Button("Tout afficher") { filtre = [] }.fontWeight(.semibold).foregroundStyle(Color.turquoise).frame(minHeight: 44) }
+                                }.font(.subheadline).foregroundStyle(.white.opacity(0.6)).padding(.horizontal, 18).frame(height: 26).padding(.bottom, -10)
+                                if grille.isEmpty { Vide(icone: "line.3.horizontal.decrease.circle", titre: "Aucun titre avec ces filtres", texte: "Retire un filtre pour en voir plus.") }
+                                GrilleOeuvres(oeuvres: grille, rayon: "cat-" + rayon).padding(.horizontal, 14)
+                            }
                             else { ProgressView().controlSize(.large).frame(maxWidth: .infinity).padding(70) }
                         } else {
                             RangeeOeuvres(titre: "Nouveautés", oeuvres: films ? v.filmsRecents.map(Oeuvre.film) : v.seriesRecentes.map(Oeuvre.serie), largeur: 150)
@@ -30,29 +40,46 @@ struct CatalogueView: View {
                             else { ForEach(v.series) { r in rangee(r.categorie, r.elements.prefix(20).map(Oeuvre.serie), r.elements.count) } }
                         }
                     } header: {
-                        RangeeFiltres(actif: rayon ?? "une") {
+                        HStack(spacing: 0) {
+                        Button { choisir = true } label: { BoutFiltres(icone: "list.bullet") }.buttonStyle(Enfonce()).padding(.leading, 10).accessibilityLabel("Toutes les catégories").accessibilityIdentifier("toutes")
+                        RangeeFiltres(actif: rayon ?? "une", marge: 8) {
                             Pastille(texte: "À la une", active: rayon == nil) { rayon = nil }.id("une")
                             Pastille(texte: "Catalogue", icone: "square.grid.2x2.fill", active: rayon == "tout") { rayon = "tout" }.id("tout")
                             ForEach(categories) { c in Pastille(texte: c.nom, active: rayon == c.id) { rayon = c.id }.id(c.id) }
+                        }
+                        if rayon != nil { menuTri.padding(.trailing, 10) }
                         }.padding(.vertical, 5).background { FondCale() }
                     }.id("haut")
                 }.padding(.bottom, 24)
             }.onChange(of: rayon) { defile.scrollTo("haut", anchor: .top) }
         }
         .navigationTitle(films ? "Films" : "Séries").navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if rayon != nil { ToolbarItem(placement: .topBarLeading) { Menu { Picker("Trier", selection: $tri) { ForEach(TriOeuvres.allCases, id: \.self) { Text($0.rawValue).tag($0) } } } label: { Image(systemName: "arrow.up.arrow.down") }.accessibilityLabel("Trier") } }
+        .sheet(isPresented: $choisir) {
+            let l = films ? magasin.vitrine.films.map { ChoixRayon.Ligne(id: $0.id, nom: $0.categorie.nom, nombre: $0.elements.count) } : magasin.vitrine.series.map { ChoixRayon.Ligne(id: $0.id, nom: $0.categorie.nom, nombre: $0.elements.count) }
+            ChoixRayon(titre: films ? "Catégories de films" : "Catégories de séries", memoire: type.rawValue, lignes: l, choix: $rayon)
         }
         .toolbar { ToolbarItem(placement: .topBarTrailing) { BoutonDiffusion().frame(width: 36, height: 36) } }
         .refreshable { await Task { await magasin.actualiser() }.value }
         .sensoryFeedback(.selection, trigger: rayon)
-        .onChange(of: rayon) { grille = nil }
-        .task(id: "\(rayon ?? "")|\(tri.rawValue)|\(magasin.vitrine.numero)") {
+        .onChange(of: rayon) { grille = nil; if rayon == nil { filtre = [] } }
+        .task(id: "\(rayon ?? "")|\(tri.rawValue)|\(magasin.vitrine.numero)|\(filtre.rawValue)") {
             guard let rayon else { return }
-            let v = magasin.vitrine, t = type, ordre = tri
-            let l = await Task.detached(priority: .userInitiated) { ordre.appliquer(v.oeuvres(t, rayon == "tout" ? nil : rayon)) }.value
+            let v = magasin.vitrine, t = type, ordre = tri, garde = filtre, vus = magasin.vus
+            let l = await Task.detached(priority: .userInitiated) { ordre.appliquer(garde.appliquer(v.oeuvres(t, rayon == "tout" ? nil : rayon), vus: vus)) }.value
             if !Task.isCancelled { grille = l }
         }
+    }
+    private var menuTri: some View {
+        Menu {
+            Picker("Trier", selection: $tri) { ForEach(TriOeuvres.allCases, id: \.self) { Text($0.rawValue).tag($0) } }
+            Section("Ne garder que") {
+                if type == .films { bascule("Pas encore vus", .nonVus) }
+                bascule("En 4K", .quatreK); bascule("Depuis \(String(FiltreOeuvres.annee))", .recents); bascule("Notés 7 et plus", .notes)
+            }.menuActionDismissBehavior(.disabled)
+        } label: { BoutFiltres(icone: "line.3.horizontal.decrease", actif: !filtre.isEmpty) }.accessibilityLabel("Trier et filtrer").accessibilityIdentifier("trier")
+    }
+    private func bascule(_ t: String, _ f: FiltreOeuvres) -> some View {
+        Toggle(t, isOn: Binding(get: { filtre.contains(f) }, set: { if $0 { filtre.insert(f) } else { filtre.remove(f) } }))
     }
     private func rangee(_ c: Categorie, _ l: [Oeuvre], _ total: Int) -> some View {
         RangeeOeuvres(titre: c.nom, oeuvres: l, tout: total > l.count ? .rayon(type, c.id) : nil)
@@ -64,7 +91,8 @@ struct RechercheView: View {
     @Environment(Magasin.self) private var magasin
     @State private var texte = ""
     @State private var trouve = Vitrine.Trouvailles()
-    @State private var toutes = false
+    @State private var genre = Genre.tout
+    private enum Genre: String, CaseIterable { case tout = "Tout", chaines = "Chaînes", films = "Films", series = "Séries" }
     @State private var emissions: [Magasin.Emission] = []
     @State private var fiche: Poste?
 
@@ -75,16 +103,18 @@ struct RechercheView: View {
                 else if trouve.vide, emissions.isEmpty { Vide(icone: "magnifyingglass", titre: "Rien pour « \(texte) »", texte: "Essaie avec moins de lettres ou un seul mot.").padding(.top, 40) }
                 else {
                     if trouve.approche { Label("Résultats proches de « \(texte) »", systemImage: "wand.and.stars").font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 18) }
-                    if !trouve.postes.isEmpty {
+                    Selecteur(choix: Genre.allCases.map { ($0, $0.rawValue) }, actif: $genre).frame(maxWidth: .infinity)
+                    if vide { Vide(icone: "magnifyingglass", titre: "Rien ici pour « \(texte) »", texte: "Regarde dans « Tout » : il y a des résultats ailleurs.") }
+                    if !trouve.postes.isEmpty, genre == .tout || genre == .chaines {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("Chaînes").titreSection().padding(.horizontal, 4)
-                            ForEach(trouve.postes.prefix(toutes ? 60 : 6)) { p in LignePoste(poste: p) { fiche = p } }
-                            if !toutes, trouve.postes.count > 6 { Button("Voir les \(min(60, trouve.postes.count)) chaînes") { withAnimation { toutes = true } }.font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44) }
+                            ForEach(trouve.postes.prefix(genre == .chaines ? 300 : 6)) { p in LignePoste(poste: p) { fiche = p } }
+                            suite(.chaines, 6, trouve.nbPostes, "chaînes")
                         }.padding(.horizontal, 14)
                     }
-                    RangeeOeuvres(titre: "Films", oeuvres: trouve.films.map(Oeuvre.film))
-                    RangeeOeuvres(titre: "Séries", oeuvres: trouve.series.map(Oeuvre.serie))
-                    if !emissions.isEmpty {
+                    bloc(.films, trouve.films.map(Oeuvre.film), trouve.nbFilms, "films")
+                    bloc(.series, trouve.series.map(Oeuvre.serie), trouve.nbSeries, "séries")
+                    if !emissions.isEmpty, genre == .tout || genre == .chaines {
                         VStack(alignment: .leading, spacing: 10) {
                             Text("À la télé").titreSection().padding(.horizontal, 4)
                             ForEach(emissions.prefix(20)) { LigneEmission(emission: $0) { fiche = $0 } }
@@ -97,18 +127,34 @@ struct RechercheView: View {
         .navigationTitle("Recherche")
         .searchable(text: $texte, prompt: "Chaînes, films, séries").onSubmit(of: .search) { magasin.retenirRecherche(texte) }
         .onChange(of: lecteur.presente) { if lecteur.presente { magasin.retenirRecherche(texte) } }.autocorrectionDisabled()
-        .task(id: texte) {
+        .task(id: "\(texte)|\(genre.rawValue)") {
             try? await Task.sleep(for: .milliseconds(140))
             guard !Task.isCancelled else { return }
             await magasin.attendreTout()
             guard !Task.isCancelled else { return }
-            let v = magasin.vitrine, t = texte
-            let r = await Task.detached(priority: .userInitiated) { v.chercher(t) }.value
-            if !Task.isCancelled { trouve = r; toutes = false }
+            let v = magasin.vitrine, t = texte, max = genre == .tout ? 60 : 300
+            let r = await Task.detached(priority: .userInitiated) { v.chercher(t, max: max) }.value
+            if !Task.isCancelled { trouve = r }
             let e = await magasin.chercherEmissions(t)
             if !Task.isCancelled { emissions = e }
         }
         .sheet(item: $fiche) { ChaineView(poste: $0) }
+    }
+    private var vide: Bool {
+        switch genre { case .tout: false; case .chaines: trouve.postes.isEmpty && emissions.isEmpty; case .films: trouve.films.isEmpty; case .series: trouve.series.isEmpty }
+    }
+    /// Neuf affiches dans « Tout », jusqu'à trois cents dans l'onglet du genre.
+    @ViewBuilder private func bloc(_ g: Genre, _ l: [Oeuvre], _ total: Int, _ nom: String) -> some View {
+        if !l.isEmpty, genre == .tout || genre == g {
+            HStack { Text(g.rawValue).titreSection(); Spacer(); Text(total.formatted(.number.locale(Locale(identifier: "fr_FR")))).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.5)) }.padding(.horizontal, 18).padding(.bottom, -14)
+            GrilleOeuvres(oeuvres: genre == .tout ? Array(l.prefix(9)) : l, rayon: "recherche", legende: true).padding(.horizontal, 14)
+            suite(g, 9, total, nom).padding(.vertical, -12)
+        }
+    }
+    @ViewBuilder private func suite(_ g: Genre, _ montres: Int, _ total: Int, _ nom: String) -> some View {
+        if genre == .tout, total > montres {
+            Button("Voir les \(total.formatted(.number.locale(Locale(identifier: "fr_FR")))) \(nom)") { withAnimation(.snappy) { genre = g } }.font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44).accessibilityIdentifier("suite-" + nom)
+        } else if genre == g, total > 300 { Text("Les 300 premiers sur \(total.formatted(.number.locale(Locale(identifier: "fr_FR")))). Ajoute un mot pour préciser.").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 8) }
     }
     private var suggestions: some View {
         VStack(alignment: .leading, spacing: 26) {

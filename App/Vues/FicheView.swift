@@ -122,7 +122,7 @@ struct FicheView: View {
             }
             HStack(alignment: .top, spacing: 10) {
                 rond(magasin.estDansListe(oeuvre) ? "checkmark" : "plus", "Ma liste") { magasin.basculerListe(oeuvre) }
-                if case .film(let f) = oeuvre { BoutonTelecharger(id: telechargements.trouver(f)?.id ?? f.cleListe) { telechargements.ajouter(magasin.media(f)) } }
+                if case .film(let f) = oeuvre { BoutonTelecharger(id: telechargements.cle(f) ?? f.cleListe) { telechargements.ajouter(magasin.media(f)) } }
                 if let u = bandeAnnonce { rond("play.rectangle", "Bande-annonce") { ouvrir(u) } }
                 if case .film(let f) = oeuvre, magasin.reprise(film: f) != nil { rond("arrow.counterclockwise", "Du début") { jouer.film(f, debut: true) } }
             }
@@ -210,14 +210,14 @@ struct FicheView: View {
                         if let t = e.duree { Text(t.dureeLisible).font(.caption).foregroundStyle(.white.opacity(0.55)) }
                     }
                     Spacer(minLength: 0)
-                    if telechargements.trouver(s.cleEpisode(e.saison, e.numero)) != nil { BoutonTelecharger(id: s.cleEpisode(e.saison, e.numero), lancer: {}, petit: true) }
+                    if telechargements.cles.contains(s.cleEpisode(e.saison, e.numero)) { BoutonTelecharger(id: s.cleEpisode(e.saison, e.numero), lancer: {}, petit: true) }
                 }
                 if !e.resume.isEmpty { Text(e.resume).font(.footnote).foregroundStyle(.white.opacity(0.62)).lineLimit(2).multilineTextAlignment(.leading) }
             }.foregroundStyle(.white).opacity(r?.terminee == true ? 0.6 : 1).contentShape(Rectangle())
         }
         .buttonStyle(Enfonce()).accessibilityIdentifier("episode-\(e.id)")
         .contextMenu {
-            if telechargements.trouver(s.cleEpisode(e.saison, e.numero)) == nil { Button("Télécharger", systemImage: "arrow.down.to.line") { telechargements.ajouter(magasin.media(s, e, d.episodes)) } }
+            if !telechargements.cles.contains(s.cleEpisode(e.saison, e.numero)) { Button("Télécharger", systemImage: "arrow.down.to.line") { telechargements.ajouter(magasin.media(s, e, d.episodes)) } }
             Button("Télécharger la saison \(e.saison)", systemImage: "arrow.down.circle") { for x in d.episodes where x.saison == e.saison { telechargements.ajouter(magasin.media(s, x, d.episodes)) } }
             Button(r?.terminee == true ? "Marquer comme non vu" : "Marquer comme vu", systemImage: "eye") { magasin.marquerVu([e], s, r?.terminee != true, parmi: d.episodes) }
             Button("Marquer vu jusqu'ici", systemImage: "eye.fill") { magasin.marquerVu(d.episodes.filter { $0.saison > 0 && ($0.saison, $0.numero) <= (e.saison, e.numero) }, s, true, parmi: d.episodes) }

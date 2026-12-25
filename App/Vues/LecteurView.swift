@@ -199,6 +199,7 @@ struct LecteurView: View {
                 menuVersions
                 if media?.suivant != nil, lecteur.passage?.genre != .fin { simple("forward.end.fill", "Épisode suivant") { suivant() } }
             }
+            if direct, !liste, let p = magasin.precedente(media?.poste) { simple("arrow.uturn.backward", "Revenir à \(p.nom)") { jouer.poste(p) }.accessibilityIdentifier("derniere-chaine") }
             simple("arrow.down.right.and.arrow.up.left", "Réduire") { Ecran.tourner(.portrait) }
             if direct { simple("list.bullet", "Liste des chaînes") { withAnimation(.snappy) { liste.toggle() } }.foregroundStyle(liste ? Color.turquoise : .white).accessibilityIdentifier("liste-chaines") }
         }
@@ -356,10 +357,18 @@ private struct PanneauDirect: View {
                         Label("Revenir au direct", systemImage: "dot.radiowaves.left.and.right").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46).background(Color.direct.opacity(0.85), in: RoundedRectangle(cornerRadius: 13)).foregroundStyle(.white)
                     }.buttonStyle(Enfonce())
                 }
+                HStack(spacing: 10) {
                 Button(action: infos) {
                     HStack { Image(systemName: "calendar"); Text(apres.map { "Ensuite : \($0.titre)" } ?? "Voir le programme").lineLimit(1); Spacer(); Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.white.opacity(0.4)) }
                         .font(.subheadline.weight(.semibold)).padding(.horizontal, 14).frame(minHeight: 46).surface(14).foregroundStyle(.white)
                 }.buttonStyle(Enfonce())
+                // La chaîne d'avant, à un appui : pour alterner entre deux matchs.
+                if let d = magasin.precedente(poste) {
+                    Button { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).poste(d) } label: {
+                        HStack(spacing: 9) { Image(systemName: "arrow.uturn.backward").font(.subheadline.weight(.bold)); LogoChaine(poste: d, largeur: 44, hauteur: 30) }.padding(.horizontal, 12).frame(minHeight: 46).surface(14).foregroundStyle(.white)
+                    }.buttonStyle(Enfonce()).accessibilityLabel("Revenir à \(d.nom)").accessibilityIdentifier("derniere-chaine")
+                }
+                }
                 Text("Autres chaînes").titreSection().padding(.top, 12)
                 ForEach(Self.liste(magasin, poste).filter { $0.id != poste.id }) { p in LignePoste(poste: p) { autre = p } }
             }.padding(14)

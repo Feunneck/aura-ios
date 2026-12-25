@@ -24,9 +24,19 @@ extension View {
     func contour(_ rayon: CGFloat) -> some View {
         overlay { RoundedRectangle(cornerRadius: rayon, style: .continuous).strokeBorder(LinearGradient(colors: [.white.opacity(0.17), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1).allowsHitTesting(false) }
     }
+    /// Titre en petit, et barre pleine dès que le contenu passe dessous.
+    func barrePleine() -> some View { modifier(BarrePleine()) }
     func titreSection() -> some View { font(.system(.title3, design: .rounded, weight: .bold)) }
 }
 
+private struct BarrePleine: ViewModifier {
+    @State private var defile = false
+    func body(content: Content) -> some View {
+        content.navigationBarTitleDisplayMode(.inline)
+            .toolbarBackground(Color.anthracite, for: .navigationBar).toolbarBackground(defile ? .visible : .hidden, for: .navigationBar)
+            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > 8 } action: { _, x in withAnimation(.easeOut(duration: 0.2)) { defile = x } }
+    }
+}
 struct FondAura: View {
     var body: some View { Aurore().ignoresSafeArea() }
 }

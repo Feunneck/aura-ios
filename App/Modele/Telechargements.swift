@@ -25,7 +25,9 @@ struct Telecharge: Codable, Identifiable, Hashable, Sendable {
 /// File de téléchargements : un seul à la fois, et jamais pendant une lecture, car l'abonnement n'accepte souvent qu'une connexion.
 @MainActor @Observable
 final class Telechargements: NSObject, URLSessionDownloadDelegate {
-    private(set) var liste: [Telecharge] = []
+    private(set) var liste: [Telecharge] = [] { didSet { let k = Set(liste.map(\.id)); if k != cles { cles = k } } }
+    /// Ce qui est dans la liste, sans la progression : un écran qui la lit ne se redessine pas à chaque mégaoctet.
+    private(set) var cles: Set<String> = []
     var wifiSeul: Bool { didSet { UserDefaults.standard.set(wifiSeul, forKey: "telechargements.wifi") } }
     /// Une lecture par internet est en cours : la file attend.
     private(set) var bloque = false
@@ -44,7 +46,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
         // Un film se retélécharge : inutile de l'envoyer dans la sauvegarde iCloud de l'iPhone.
         var d = dossier, v = URLResourceValues(); v.isExcludedFromBackup = true; try? d.setResourceValues(v)
-        if let x = try? Data(contentsOf: index), let l = try? JSONDecoder().decode([Telecharge].self, from: x) { liste = l }
+        if let x = try? Data(contentsOf: index), let l = try? JSONDecoder().decode([Telecharge].self, from: x) { liste = l ; cles = Set(l.map(\.id)) }
         let c = configuration ?? .background(withIdentifier: Self.nomSession)
         c.isDiscretionary = false; c.sessionSendsLaunchEvents = true; c.httpMaximumConnectionsPerHost = 1
         c.httpAdditionalHeaders = ["User-Agent": "Aura/0.5 (iPhone)"]
@@ -74,6 +76,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
 
     func trouver(_ id: String) -> Telecharge? { liste.first { $0.id == id } }
     func trouver(_ f: Film) -> Telecharge? { let k = Set(f.versions.map { "film-\($0.id)" }); return liste.first { k.contains($0.id) } }
+    func cle(_ f: Film) -> String? { f.versions.lazy.map { "film-\($0.id)" }.first(where: cles.contains) }
     func local(_ id: String) -> URL? { trouver(id).flatMap { $0.etat == .fini ? fichier($0) : nil } }
     var place: Int64 { liste.reduce(0) { $0 + ($1.etat == .fini ? $1.total : $1.octets) } }
 

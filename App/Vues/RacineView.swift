@@ -113,9 +113,23 @@ struct CarteOeuvre: View {
     let oeuvre: Oeuvre
     let rayon: String
     var largeur: CGFloat? = 122
+    /// Année et note sous l'affiche, pour départager des titres proches.
+    var legende = false
     private var depuis: String { rayon + "/" + oeuvre.id }
 
     var body: some View {
+        if legende {
+            VStack(alignment: .leading, spacing: 5) {
+                lien
+                HStack(spacing: 4) {
+                    if let a = oeuvre.annee { Text(String(a)) }
+                    if let n = oeuvre.note { Image(systemName: "star.fill").font(.system(size: 9)).foregroundStyle(.yellow); Text(n.formatted(.number.precision(.fractionLength(1)).locale(Locale(identifier: "fr_FR")))) }
+                    Text(" ")
+                }.font(.caption2.weight(.medium)).foregroundStyle(.white.opacity(0.6)).lineLimit(1).padding(.leading, 3).accessibilityHidden(true)
+            }
+        } else { lien }
+    }
+    private var lien: some View {
         NavigationLink(value: Etape.fiche(oeuvre, depuis: depuis)) {
             Affiche(image: oeuvre.affiche, titre: oeuvre.titre, graine: oeuvre.graine, cote: (largeur ?? 122) * 1.5, ratio: 2 / 3)
                 .aspectRatio(2 / 3, contentMode: .fit).frame(width: largeur)
@@ -125,7 +139,7 @@ struct CarteOeuvre: View {
                         Text("4K").font(.system(size: 10, weight: .heavy)).padding(.horizontal, 5).padding(.vertical, 2).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 4)).padding(6)
                     }
                 }
-                .overlay { RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(.white.opacity(0.07), lineWidth: 1) }
+                .overlay { Repere(oeuvre: oeuvre) }
         }
         .buttonStyle(Enfonce()).modifier(SourceZoom(id: depuis))
         .accessibilityLabel([oeuvre.titre, oeuvre.estSerie ? "série" : "film", oeuvre.annee.map(String.init)].compactMap { $0 }.joined(separator: ", ")).accessibilityIdentifier(oeuvre.id)
@@ -193,9 +207,10 @@ struct GrilleView: View {
 struct GrilleOeuvres: View {
     let oeuvres: [Oeuvre]
     let rayon: String
+    var legende = false
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 106, maximum: 170), spacing: 9)], spacing: 9) {
-            ForEach(oeuvres) { CarteOeuvre(oeuvre: $0, rayon: rayon, largeur: nil) }
+            ForEach(oeuvres) { CarteOeuvre(oeuvre: $0, rayon: rayon, largeur: nil, legende: legende) }
         }
     }
 }

@@ -64,6 +64,7 @@ struct AuraApp: App {
                 magasin.fichierLocal = { telechargements.local($0) }
                 telechargements.adresse = { magasin.adresse($0) }
                 lecteur.avantReseau = { telechargements.bloquer(true) }
+                lecteur.diagnostiquer = { await magasin.occupation() }
                 lecteur.pauseVoulue = { magasin.pauseDirect }
                 lecteur.sauterSeul = { magasin.sauterGeneriques }
                 lecteur.chercherPassages = { m, d in
@@ -116,6 +117,10 @@ struct AuraApp: App {
             .onChange(of: phase) {
                 if phase == .active, pret { Task { await magasin.actualiserSiBesoin() } }
                 if phase == .background { finir(); Self.programmer() }
+            }
+            .onChange(of: Reseau.partage.enLigne) {
+                guard Reseau.partage.enLigne, pret else { return }
+                Task { if magasin.erreur != nil, !magasin.occupe() { await magasin.actualiser() } else { await magasin.actualiserSiBesoin() } }
             }
             .onChange(of: enLigne) { telechargements.bloquer(enLigne) }
             .onChange(of: magasin.connecte) { if !magasin.connecte { lecteur.arreter(); if diffusion.connecte { diffusion.deconnecter() }; telechargements.oublier(); widgets?.vider() } }
