@@ -61,7 +61,8 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test3Films() {
         let app = ouvrir(); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40))
         onglet(app, "Films"); photo("08-films")
-        let genre = app.buttons["Science-fiction"].firstMatch; genre.tap(); sleep(2); photo("42-filtre-centre")
+        let genre = app.buttons["Science-fiction"].firstMatch
+        if genre.frame.midX > app.windows.firstMatch.frame.width - 60 { app.buttons["Aventure"].firstMatch.swipeLeft(); sleep(1) }; genre.tap(); sleep(2); photo("42-filtre-centre")
         XCTAssertLessThan(abs(genre.frame.midX - app.windows.firstMatch.frame.midX), 45, "Le filtre choisi n'est pas au milieu")
         app.buttons["trier"].firstMatch.tap(); sleep(1); photo("45-filtres"); app.buttons["Notés 7 et plus"].firstMatch.tap(); sleep(1); app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)).tap(); sleep(1); photo("46-filtre-actif"); XCTAssertTrue(app.buttons["Tout afficher"].firstMatch.exists, "Le filtre ne s'applique pas")
         app.swipeDown(); app.buttons["Aventure"].firstMatch.tap(); sleep(1); if app.buttons["À la une"].firstMatch.isHittable == false { app.buttons["Catalogue"].firstMatch.tap(); sleep(1) }; app.buttons["À la une"].firstMatch.tap(); sleep(2)
