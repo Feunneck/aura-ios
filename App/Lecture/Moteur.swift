@@ -300,6 +300,9 @@ final class VueApple: UIView {
         default: break
         }
     }
+    /// Images réellement montrées depuis l'ouverture, et volume, pour les essais.
+    var montrees: Int { Int(player.media?.statistics.displayedPictures ?? 0) }
+    var volume: Int { Int(player.audio?.volume ?? -1) }
     var position: Double { Double(player.time.intValue) / 1000 }
     var reserve: Double? { nil }
     var retard: Double { 5 }

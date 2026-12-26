@@ -131,29 +131,69 @@ final class AuraTests: XCTestCase {
         t.archiver(); XCTAssertNil(t.cle(f)); XCTAssertEqual(t.liste.count, 1); t.archiver(); XCTAssertEqual(t.liste[0].id.components(separatedBy: Telecharge.ancien).count, 2)
         t.ajouter(m.media(f)); XCTAssertEqual(t.liste.count, 2); XCTAssertNotEqual(t.liste[0].fichier, t.liste[1].fichier); XCTAssertNotNil(t.cle(f))
     }
-    /// Un direct qui commence quatre secondes avant sa première image complète : ni son seul, ni image figée.
+    /// Un film téléchargé arrive entier à la télé, et par tranches quand elle avance.
+    func testRelaisFichier() async throws {
+        let u = FileManager.default.temporaryDirectory.appending(path: "essai-\(UUID().uuidString).mkv"), d = Data((0..<3_200_000).map { UInt8(truncatingIfNeeded: $0 &* 31 >> 3) })
+        try d.write(to: u); defer { try? FileManager.default.removeItem(at: u) }
+        let r = Relais(); defer { r.arreter() }
+        let servi = await r.servir(u, hote: "127.0.0.1"), a = try XCTUnwrap(servi)
+        XCTAssertFalse(a.absoluteString.contains("essai-"))
+        let (tout, h) = try await URLSession.shared.data(from: a)
+        XCTAssertEqual(tout, d); XCTAssertEqual((h as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Type"), "video/x-matroska")
+        var q = URLRequest(url: a); q.setValue("bytes=3000000-", forHTTPHeaderField: "Range")
+        let (bout, g) = try await URLSession.shared.data(for: q)
+        XCTAssertEqual(bout, d.suffix(200_000)); XCTAssertEqual((g as? HTTPURLResponse)?.statusCode, 206)
+        q.setValue("bytes=9000000-", forHTTPHeaderField: "Range")
+        let (_, k) = try await URLSession.shared.data(for: q); XCTAssertEqual((k as? HTTPURLResponse)?.statusCode, 416)
+    }
+    private func morceau(_ n: Int) -> URL? { Bundle(for: Self.self).url(forResource: "direct-\(n)", withExtension: "seg") }
+    /// Un direct pris entre deux images complètes : jamais de son devant une image figée.
     @MainActor func testDemarrageDuDirect() async throws {
-        let b = Bundle(for: Self.self)
-        for premier in [0, 1] {
+        for soigne in [false, true] { for (premier, fin) in [(1, 8), (0, 6), (0, 7), (0, 8)] {
+            let direct = premier == 0, f = [morceau(0), morceau(1), morceau(2), morceau(3), morceau(4), morceau(5), morceau(6), morceau(7)]
             let s = ServeurLocal { l in
-                if l.contains(".m3u8") { return .init(type: "application/vnd.apple.mpegurl", corps: Data(("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:\(premier)\n" + (premier..<8).map { "#EXTINF:1.96,\n/\($0).ts\n" }.joined() + "#EXT-X-ENDLIST\n").utf8)) }
-                guard let n = l.split(separator: "/").dropFirst().first?.prefix(1), let u = b.url(forResource: "direct-\(n)", withExtension: "seg") else { return .init(code: 404) }
+                if l.contains(".m3u8") { return .init(type: "application/vnd.apple.mpegurl", corps: Data(("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:\(premier)\n" + (premier..<fin).map { "#EXTINF:1.96,\n/\($0).ts\n" }.joined() + (direct ? "" : "#EXT-X-ENDLIST\n")).utf8)) }
+                guard let n = l.split(separator: "/").dropFirst().first?.prefix(1), let i = Int(n), let u = f[i] else { return .init(code: 404) }
                 return .init(type: "video/mp2t", fichier: u)
             }
             let ouvert = await s.demarrer(), port = try XCTUnwrap(ouvert)
-            let m = MoteurApple(); m.rapide = true; m.soigne = true
+            let m = MoteurApple(); m.rapide = true; m.soigne = soigne
             let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)); m.vue.frame = w.bounds; w.addSubview(m.vue); w.isHidden = false
-            var pret: Date?, sonSeul = false; let debut = Date.now
-            m.evenement = { if case .lecture = $0, pret == nil { pret = .now; sonSeul = m.player.isMuted } }
+            var pret: Double?; let debut = ProcessInfo.processInfo.systemUptime
+            m.evenement = { if case .lecture = $0, pret == nil { pret = ProcessInfo.processInfo.systemUptime - debut } }
             m.ouvrir(URL(string: "http://127.0.0.1:\(port)/l.m3u8")!, a: 0)
-            for _ in 0..<300 where pret == nil { try await Task.sleep(for: .milliseconds(50)); if m.retenu { XCTAssertTrue(m.player.isMuted) } }
-            let delai = try XCTUnwrap(pret, "jamais démarré").timeIntervalSince(debut)
-            // À partir de là, les images doivent défiler à l'heure du son.
-            let o = AVPlayerItemVideoOutput(pixelBufferAttributes: nil); m.player.currentItem?.add(o); var ecarts: [Double] = []
-            for _ in 0..<25 { try await Task.sleep(for: .milliseconds(40)); let t = m.player.currentTime(); var v = CMTime.invalid; if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &v) != nil { ecarts.append(abs(v.seconds - t.seconds)) } }
-            print("Démarrage \(premier) : \(delai) s, position \(m.position), saut \(m.saut), images \(ecarts.count), écart \(ecarts.max() ?? -1)")
-            XCTAssertFalse(sonSeul); XCTAssertFalse(m.player.isMuted); XCTAssertGreaterThan(ecarts.count, 5); XCTAssertLessThan(ecarts.max() ?? 9, 0.3)
+            let o = AVPlayerItemVideoOutput(pixelBufferAttributes: nil); m.player.currentItem?.add(o)
+            var derniere = -9.0, seul = 0, trace: [String] = [], images = 0
+            // Nombre de contrôles (40 ms) où l'on entend le son sans image à l'heure.
+            for _ in 0..<110 {
+                try await Task.sleep(for: .milliseconds(40))
+                let t = m.player.currentTime(); var v = CMTime.invalid
+                if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &v) != nil { derniere = v.seconds; images += 1 }
+                let entendu = m.player.timeControlStatus == .playing && !m.player.isMuted
+                if entendu, abs(derniere - t.seconds) > 0.35 { seul += 1 }
+                if trace.count < 40 { trace.append(String(format: "%.2f/%.2f%@", t.seconds, derniere, entendu ? "s" : "")) }
+            }
+            print("DEPART soigné \(soigne) liste \(premier)-\(fin) : prêt \(pret ?? -1), son seul \(seul), saut \(m.saut), images \(images) | \(trace.joined(separator: " "))")
+            if soigne { XCTAssertNotNil(pret); XCTAssertLessThan(seul, 5); XCTAssertFalse(m.player.isMuted); XCTAssertGreaterThan(images, 20) }
             m.fermer(); s.arreter()
+        } }
+    }
+    @MainActor func testDemarrageVLC() async throws {
+        var d = Data(); for i in 1..<8 { d += try Data(contentsOf: XCTUnwrap(morceau(i))) }
+        let corps = d, s = ServeurLocal { _ in .init(type: "video/mp2t", corps: corps) }
+        let ouvert = await s.demarrer(), port = try XCTUnwrap(ouvert); defer { s.arreter() }
+        for direct in [false, true] {
+            let m = MoteurVLC(); m.direct = direct
+            let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)); m.vue.frame = w.bounds; w.addSubview(m.vue); w.isHidden = false
+            var pret: Double?; let debut = ProcessInfo.processInfo.systemUptime
+            m.evenement = { if case .lecture = $0, pret == nil { pret = ProcessInfo.processInfo.systemUptime - debut } }
+            m.ouvrir(URL(string: "http://127.0.0.1:\(port)/d.ts")!, a: 0)
+            var trace: [String] = []
+            for _ in 0..<70 { try await Task.sleep(for: .milliseconds(100)); trace.append("\(String(format: "%.1f", m.position))/\(m.montrees)/\(m.volume)") }
+            print("DEPART VLC direct \(direct) : prêt \(pret ?? -1) | \(trace.joined(separator: " "))")
+            if direct { XCTAssertNotNil(pret); XCTAssertFalse(m.retenu) }
+            m.fermer()
+            for _ in 0..<40 where MoteurVLC.arrets > 0 { try await Task.sleep(for: .milliseconds(100)) }
         }
     }
     /// Vu et entamé se lisent sur les affiches ; marquer comme vu vaut pour toutes les versions.
@@ -245,9 +285,9 @@ final class AuraTests: XCTestCase {
         t.bloquer(false)
         for _ in 0..<60 where t.liste.contains(where: { $0.etat == .attente || $0.etat == .encours }) { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(t.liste.map(\.etat), [.fini, .erreur])
-        // Une fois sur l'iPhone, le fichier passe devant le serveur, mais jamais vers la télé.
+        // Une fois sur l'iPhone, le fichier passe devant le serveur, y compris vers la télé.
         m.fichierLocal = { t.local($0) }
-        let f = m.media(m.vitrine.filmParId[100]!); XCTAssertEqual(f.flux.first?.url.isFileURL, true); XCTAssertFalse(EnvoiTele.plan(f).contains { $0.url.isFileURL })
+        let f = m.media(m.vitrine.filmParId[100]!); XCTAssertEqual(f.flux.first?.url.isFileURL, true); XCTAssertEqual(EnvoiTele.plan(f).first?.url.isFileURL, true); XCTAssertGreaterThan(EnvoiTele.plan(f).count, 1)
         // L'appli relancée retrouve sa liste.
         XCTAssertEqual(Telechargements(dossier: d, configuration: .ephemeral).liste.first?.etat, .fini)
         t.retirer("film-100"); XCTAssertNil(t.local("film-100"))

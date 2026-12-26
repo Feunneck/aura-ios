@@ -152,7 +152,7 @@ struct AuraApp: App {
         await (widgets ?? AlimenterWidgets(magasin)).alimenter()
     }
     /// Une vidéo passe par l'abonnement : ici, ou sur la télé.
-    private var enLigne: Bool { (lecteur.media != nil && (lecteur.flux ?? lecteur.media?.flux.first)?.url.isFileURL != true) || (diffusion.connecte && diffusion.media != nil) }
+    private var enLigne: Bool { (lecteur.media != nil && (lecteur.flux ?? lecteur.media?.flux.first)?.url.isFileURL != true) || (diffusion.connecte && diffusion.media != nil && !diffusion.fichier) }
     /// aura://fiche/film-123, aura://reprendre/serie-45, aura://chaine/678, aura://direct
     private func ouvrir(_ u: URL) {
         guard magasin.connecte, u.scheme == "aura" else { return }

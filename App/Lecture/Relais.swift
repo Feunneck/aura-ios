@@ -10,6 +10,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var jeton = ""
     private var guichet = Guichet()
     private var clients: [Int: Client] = [:]
+    private var fichiers: [ObjectIdentifier: NWConnection] = [:]
     private var session: URLSession!
 
     init(configuration: URLSessionConfiguration = .ephemeral) {
@@ -24,7 +25,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Démarre et rend l'adresse que la télé doit ouvrir.
     func servir(_ url: URL, hote: String) async -> URL? {
         guard let port = await demarrer() else { return nil }
-        guard url.scheme?.hasPrefix("http") == true else { return nil }
+        guard url.isFileURL || url.scheme?.hasPrefix("http") == true else { return nil }
         let c = file.sync { Manifeste.chemin(jeton, guichet.numero(url), url) }
         return URL(string: "http://\(hote):\(port)" + c)
     }
@@ -59,6 +60,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             self.ecoute?.cancel(); self.ecoute = nil; self.jeton = ""; self.guichet = Guichet()
             for (_, c) in self.clients { c.tache?.cancel(); c.lien.cancel() }
             self.clients = [:]
+            for c in self.fichiers.values { c.cancel() }
+            self.fichiers = [:]
         }
     }
 
@@ -90,6 +93,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         if mots[0] == "OPTIONS" { repondre(c, 204, ["Content-Length": "0"]); return }
         let p = mots[1].split(separator: "/").map(String.init)
         guard ["GET", "HEAD"].contains(mots[0]), p.count >= 2, !jeton.isEmpty, p[0] == jeton, let url = guichet.adresse(p[1]) else { repondre(c, 404, ["Content-Length": "0"]); return }
+        if url.isFileURL { servirFichier(c, url, tete: mots[0] == "HEAD", bornes: lignes.first { $0.lowercased().hasPrefix("range:") }); return }
         var r = URLRequest(url: url)
         r.httpMethod = mots[0]
         for l in lignes.dropFirst() where l.lowercased().hasPrefix("range:") { r.setValue(l.dropFirst(6).trimmingCharacters(in: .whitespaces), forHTTPHeaderField: "Range") }
@@ -102,6 +106,27 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
             switch s { case .failed, .cancelled: t.cancel(); self?.clients[t.taskIdentifier] = nil; default: break }
         }
         t.resume()
+    }
+    /// Un film téléchargé, lu par petits morceaux au rythme de la télé.
+    private func servirFichier(_ c: NWConnection, _ u: URL, tete seule: Bool, bornes ligne: String?) {
+        guard let f = try? FileHandle(forReadingFrom: u), let fin = try? f.seekToEnd(), fin > 0 else { repondre(c, 404, ["Content-Length": "0"]); return }
+        let total = Int(fin), b = ligne.flatMap { ServeurLocal.bornes($0, total) }
+        if ligne != nil, b == nil { repondre(c, 416, ["Content-Length": "0", "Content-Range": "bytes */\(total)"]); return }
+        let zone = b ?? 0..<total
+        var e = ["Content-Type": Self.type(nil, u), "Content-Length": "\(zone.count)", "Accept-Ranges": "bytes"]
+        if b != nil { e["Content-Range"] = "bytes \(zone.lowerBound)-\(zone.upperBound - 1)/\(total)" }
+        let t = tete(b == nil ? 200 : 206, e)
+        guard !seule else { c.send(content: t, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }); return }
+        let n = ObjectIdentifier(c)
+        fichiers[n] = c
+        c.stateUpdateHandler = { [weak self] s in switch s { case .failed, .cancelled: self?.fichiers[n] = nil; default: break } }
+        try? f.seek(toOffset: UInt64(zone.lowerBound))
+        c.send(content: t, completion: .contentProcessed { [weak self] x in if x == nil { self?.suite(c, f, zone.count) } else { c.cancel() } })
+    }
+    private func suite(_ c: NWConnection, _ f: FileHandle, _ reste: Int) {
+        guard reste > 0 else { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }); return }
+        guard let d = try? f.read(upToCount: min(reste, 1_000_000)), !d.isEmpty else { c.cancel(); return }
+        c.send(content: d, completion: .contentProcessed { [weak self] x in if x == nil { self?.suite(c, f, reste - d.count) } else { c.cancel() } })
     }
     private static let mots = [200: "OK", 204: "No Content", 206: "Partial Content", 404: "Not Found", 416: "Range Not Satisfiable", 502: "Bad Gateway"]
     private func tete(_ code: Int, _ plus: [String: String]) -> Data {
@@ -130,7 +155,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Beaucoup de serveurs annoncent « octet-stream », que le Chromecast refuse.
     static func type(_ annonce: String?, _ url: URL) -> String {
         if let a = annonce?.lowercased(), a.hasPrefix("video/") || a.hasPrefix("audio/") || a.hasPrefix("text/vtt") { return a }
-        return switch url.pathExtension.lowercased() { case "ts": "video/mp2t"; case "mp4", "m4s", "m4v": "video/mp4"; case "mkv": "video/x-matroska"; case "aac": "audio/aac"; case "vtt": "text/vtt"; default: annonce ?? "application/octet-stream" }
+        return switch url.pathExtension.lowercased() { case "ts": "video/mp2t"; case "mp4", "m4s", "m4v", "mov": "video/mp4"; case "mkv": "video/x-matroska"; case "aac": "audio/aac"; case "vtt": "text/vtt"; default: annonce ?? "application/octet-stream" }
     }
     private func envoyer(_ k: Client, _ d: Data) {
         k.enAttente += d.count

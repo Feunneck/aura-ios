@@ -32,7 +32,8 @@ struct EnvoiTele: Hashable, Sendable {
     /// Sauf réglage contraire, tout passe par l'iPhone : l'adresse directe donnerait les identifiants à la télé et au réseau.
     static func plan(_ m: Media, direct: Bool = false) -> [EnvoiTele] {
         var directs: [EnvoiTele] = [], relais: [EnvoiTele] = [], secours: [EnvoiTele] = [], vus = Set<URL>()
-        // Un fichier téléchargé n'est lisible que par l'iPhone.
+        // Un fichier téléchargé passe devant : l'iPhone l'envoie par le Wi-Fi, sans toucher à internet.
+        let locaux = m.flux.first { $0.url.isFileURL }.map { [EnvoiTele(url: $0.url, type: $0.format == .mkv ? "video/x-matroska" : "video/mp4", format: $0.format, parIPhone: true)] } ?? []
         for f in m.flux where !f.url.isFileURL && vus.insert(f.url).inserted {
             switch f.format {
             case .hls:
@@ -48,8 +49,8 @@ struct EnvoiTele: Hashable, Sendable {
                 secours.append(EnvoiTele(url: hls, type: "application/x-mpegURL", format: .hls, parIPhone: true))
             }
         }
-        guard direct else { return Array(secours.prefix(1) + relais.prefix(2)) }
+        guard direct else { return Array(locaux + secours.prefix(1) + relais.prefix(2)) }
         // Une seule qualité par essai direct, sinon l'attente devient trop longue sur la télé.
-        return Array(directs.prefix(1) + relais.prefix(1) + secours.prefix(1) + directs.dropFirst().prefix(1) + relais.dropFirst().prefix(1))
+        return Array(locaux + directs.prefix(1) + relais.prefix(1) + secours.prefix(1) + directs.dropFirst().prefix(1) + relais.dropFirst().prefix(1))
     }
 }

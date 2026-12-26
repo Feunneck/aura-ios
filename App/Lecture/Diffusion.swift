@@ -16,6 +16,8 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     private(set) var duree: Double?
     private(set) var volume: Float = 0.5
     private(set) var parIPhone = false
+    /// La télé lit le fichier téléchargé, pas l'abonnement.
+    private(set) var fichier = false
     private(set) var pistes: [Piste] = []
     private(set) var textes: [Piste] = []
     private(set) var actives: Set<Int> = []
@@ -95,7 +97,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             relais.arreter(); veilleuse.eteindre(); return
         }
         let e = plan[rang], essai = rang
-        parIPhone = e.parIPhone
+        parIPhone = e.parIPhone; fichier = e.url.isFileURL
         envoi = Task { [weak self] in
             guard let self else { return }
             var url = e.url
