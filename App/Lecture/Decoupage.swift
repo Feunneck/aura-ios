@@ -4,7 +4,7 @@ import Foundation
 /// Les images ne sont pas retouchées. Seul un son que le Chromecast ne sait pas toujours lire (Dolby) est converti.
 final class Decoupage: @unchecked Sendable {
     /// Convertit des paquets de son en AAC stéréo 48 kHz : (piste, paquets avec leur premier échantillon, numéros des images AAC voulues).
-    typealias Conversion = @Sendable (Matroska.Piste, [(Data, Int64)], Range<Int64>) -> [Data]?
+    typealias Conversion = @Sendable (Matroska.Piste, [(Data, Int64?)], Range<Int64>) -> [Data]?
     private struct Son { let piste: Matroska.Piste, converti: Bool, nom: String, langue: String, origine: Int64, frequence: Int64 }
 
     private let mkv: Matroska
@@ -49,8 +49,12 @@ final class Decoupage: @unchecked Sendable {
             let n = Int(v.prive[v.prive.startIndex + 4] & 3) + 1, francs = reperes.filter { Self.franche(m, v, $0, n) }
             let instants = francs.map { m.secondes($0.temps) } + [max(m.duree, m.secondes(reperes[reperes.count - 1].temps))]
             let ecart = zip(instants, instants.dropFirst()).map { $1 - $0 }.max() ?? .infinity
-            reprises = francs.count == reperes.count || ecart < 40
-            if reprises, let p = francs.first, p.temps <= reperes[0].temps { reperes = francs }
+            // Un enregistrement coupé n'importe où commence quelques secondes plus loin, sur une image propre.
+            let tete = francs.first.map { m.secondes($0.temps) - m.secondes(reperes[0].temps) } ?? .infinity
+            reprises = francs.count == reperes.count || ecart < 40 && tete < 15
+            if reprises { reperes = francs }
+            // Aucune image propre au départ : la télé attendrait sans fin, alors qu'elle peut lire le fichier tel quel.
+            else if tete > 0 { return nil }
         } else { reprises = true }
         for r in reperes { let t = m.secondes(r.temps); if b.isEmpty || t - b[b.count - 1].0 >= 6 { b.append((t, r.groupe)) } }
         fin = max(m.duree, b[b.count - 1].0 + 1)
@@ -181,12 +185,14 @@ final class Decoupage: @unchecked Sendable {
         let paquet: Double = s.converti ? (!s.piste.codec.hasPrefix("A_MPEG") ? 1536 : s.piste.frequence < 32_000 ? 576 : 1152) / s.piste.frequence : 1024 / f
         let marge = s.converti ? 0.2 : 0.05
         let t0 = (Double(s.origine) + Double(n0) * 1024) / f - marge, t1 = (Double(s.origine) + Double(n1) * 1024) / f + marge
-        var l: [(Double, Range<Int>)] = []
+        // L'heure n'est sûre que pour la première image d'un bloc ; les autres la suivent (nil).
+        var l: [(Double?, Range<Int>)] = []
         mkv.parcourir(bornes[max(0, k - 1)].groupe) { x, _ in
             let t = mkv.secondes(x.temps)
             // Le son et l'image sont entrelacés à peu près : on lit un peu au-delà.
             if t > t1 + 3 { return false }
-            if x.piste == s.piste.numero { for (i, z) in x.images.enumerated() { let u = t + Double(i) * paquet; if u >= t0 - paquet, u <= t1 { l.append((u, z)) } } }
+            if x.piste == s.piste.numero, s.converti { if t >= t0 - 0.2, t <= t1 { for (i, z) in x.images.enumerated() { l.append((i == 0 ? t : nil, z)) } } }
+            else if x.piste == s.piste.numero { for (i, z) in x.images.enumerated() { let u = t + Double(i) * paquet; if u >= t0 - paquet, u <= t1 { l.append((u, z)) } } }
             return true
         }
         let tete = s.piste.entete
@@ -194,14 +200,14 @@ final class Decoupage: @unchecked Sendable {
         var e: [Data] = [], debut = n0
         if s.converti {
             guard !l.isEmpty else { return Boites.morceau(k + 1, base: UInt64(max(0, s.origine + n0 * 1024)), [], video: false) { _ in } }
-            guard let r = conversion(s.piste, l.map { (donnees($0.1), Int64(($0.0 * f).rounded()) - s.origine) }, n0..<n1) else {
+            guard let r = conversion(s.piste, l.map { p in (donnees(p.1), p.0.map { Int64(($0 * f).rounded()) - s.origine }) }, n0..<n1) else {
                 // Un passage abîmé reste muet ; seul le tout premier morceau décide si ce son est lisible.
                 return k == 0 ? nil : Boites.morceau(k + 1, base: UInt64(max(0, s.origine + n0 * 1024)), [], video: false) { _ in }
             }
             e = r
         } else {
             var suivant = n0, premier = true
-            for (u, z) in l {
+            for case let (u?, z) in l {
                 let n = Int64(((u * f - Double(s.origine)) / 1024).rounded())
                 guard n >= n0, n < n1 else { continue }
                 if premier { debut = n; suivant = n; premier = false }
