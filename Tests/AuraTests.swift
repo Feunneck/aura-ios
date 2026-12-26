@@ -317,14 +317,15 @@ final class AuraTests: XCTestCase {
         let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d); defer { try? FileManager.default.removeItem(at: d) }
         t.adresse = { _ in u }; t.sursis = 0
         func attendre(_ s: Double, _ c: () -> Bool) async throws { for _ in 0..<Int(s * 100) where !c() { try await Task.sleep(for: .milliseconds(10)) } }
-        for cas in ["ouverte", "reglage", "fermee", "allerRetour", "lecture"] {
+        for cas in ["ouverte", "reglage", "fermee", "fermeeSansDelai", "allerRetour", "lecture"] {
+            t.journal = []; t.delaiFond = cas == "fermeeSansDelai" ? 0 : 4
             t.wifiSeul = cas == "reglage"
             let debut = Date.now
             t.ajouter(x); try await attendre(10) { (t.liste.first?.total ?? 0) > 0 }
             let quand = t.liste.first?.octets ?? -1
             switch cas {
             case "reglage": t.wifiSeul = false
-            case "fermee": t.premierPlan(false)
+            case "fermee", "fermeeSansDelai": t.premierPlan(false)
             case "allerRetour": t.premierPlan(false); try await Task.sleep(for: .milliseconds(400)); t.premierPlan(true)
             case "lecture": XCTAssertTrue(t.bloquer(true) || t.liste.first?.etat == .fini); try await Task.sleep(for: .milliseconds(300)); t.bloquer(false)
             default: break
@@ -333,7 +334,7 @@ final class AuraTests: XCTestCase {
             print("CHANGE \(cas) : \(t.liste.first?.etat.rawValue ?? "?") \(t.liste.first?.motif ?? "") bascule à \(quand), \(Date.now.timeIntervalSince(debut)) s")
             XCTAssertEqual(t.liste.first?.etat, .fini, cas)
             if let f = t.local("film-100") { XCTAssertTrue(FileManager.default.contentsEqual(atPath: f.path, andPath: gros.path), cas) }
-            if cas == "fermee" { t.premierPlan(true); try await Task.sleep(for: .seconds(1)) }
+            if cas.hasPrefix("fermee") { print("JOURNAL \(cas) actif \(t.actif) : " + t.journal.joined(separator: " | ")); t.premierPlan(true); try await Task.sleep(for: .seconds(1)) }
             t.retirer("film-100")
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: d.path), ["liste.json"], cas)
         }
