@@ -89,3 +89,36 @@ void aura_son_fermer(AuraSon *s) {
     avcodec_free_context(&s->c); swr_free(&s->r); av_frame_free(&s->f); av_packet_free(&s->p); av_channel_layout_uninit(&s->plan);
     av_free(s->tampon); av_free(s);
 }
+
+int aura_aac_encoder(const float *sons, int images, uint8_t *sortie, int place, int *tailles) {
+    av_log_set_level(AV_LOG_QUIET);
+    const AVCodec *d = avcodec_find_encoder(AV_CODEC_ID_AAC);
+    AVCodecContext *c = d ? avcodec_alloc_context3(d) : NULL;
+    AVFrame *f = av_frame_alloc();
+    AVPacket *p = av_packet_alloc();
+    int n = 0, ecrit = 0, ok = c && f && p;
+    if (ok) {
+        c->sample_rate = 48000; c->sample_fmt = AV_SAMPLE_FMT_FLTP; c->bit_rate = 192000; c->thread_count = 1;
+        c->ch_layout = (AVChannelLayout)AV_CHANNEL_LAYOUT_STEREO; c->time_base = (AVRational){1, 48000};
+        ok = avcodec_open2(c, d, NULL) >= 0;
+    }
+    if (ok) {
+        f->nb_samples = 1024; f->format = AV_SAMPLE_FMT_FLTP; f->sample_rate = 48000;
+        ok = av_channel_layout_copy(&f->ch_layout, &c->ch_layout) >= 0 && av_frame_get_buffer(f, 0) >= 0;
+    }
+    for (int i = 0; ok && i <= images; i++) {
+        if (i < images) {
+            if (av_frame_make_writable(f) < 0) { ok = 0; break; }
+            float *g = (float *)f->data[0], *r = (float *)f->data[1];
+            for (int k = 0; k < 1024; k++) { g[k] = sons[2 * (i * 1024 + k)]; r[k] = sons[2 * (i * 1024 + k) + 1]; }
+            f->pts = (int64_t)i * 1024;
+        }
+        if (avcodec_send_frame(c, i < images ? f : NULL) < 0) { ok = 0; break; }
+        while (avcodec_receive_packet(c, p) >= 0) {
+            if (n < images && ecrit + p->size <= place) { memcpy(sortie + ecrit, p->data, p->size); ecrit += p->size; tailles[n++] = p->size; }
+            av_packet_unref(p);
+        }
+    }
+    av_packet_free(&p); av_frame_free(&f); avcodec_free_context(&c);
+    return ok ? n : -1;
+}

@@ -12,4 +12,8 @@ AuraSon *aura_son_ouvrir(const char *codec, int frequence, int canaux, const uin
 int aura_son_decoder(AuraSon *s, const uint8_t *paquet, int taille, const float **sortie);
 void aura_son_fermer(AuraSon *s);
 int aura_son_connu(const char *codec);
+
+/// Encode `images` × 1024 échantillons stéréo 48 kHz en AAC. Écrit les octets à la suite dans `sortie` et la taille de chaque image dans `tailles`.
+/// L'image n rend le son des échantillons (n - 1) × 1024 à n × 1024. Rend le nombre d'images écrites, ou -1.
+int aura_aac_encoder(const float *sons, int images, uint8_t *sortie, int place, int *tailles);
 #endif

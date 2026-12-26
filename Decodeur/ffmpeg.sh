@@ -8,7 +8,7 @@ faire() { # nom, sdk, cible
   mkdir "$1"; cd "$1"; local s; s=$(xcrun --sdk "$2" --show-sdk-path)
   ../src/configure --prefix="$PWD/fini" --enable-cross-compile --target-os=darwin --arch=arm64 --cc="xcrun -sdk $2 clang" --sysroot="$s" \
     --extra-cflags="-target $3 -Os" --extra-ldflags="-target $3" --disable-everything --disable-programs --disable-doc --disable-network --disable-autodetect --disable-debug --disable-avformat --disable-avfilter --disable-avdevice --disable-swscale --disable-postproc \
-    --enable-static --disable-shared --enable-pic --enable-small --enable-decoder=ac3,eac3,dca,truehd,mp3float,mp2float,flac,opus,vorbis > ../"$1".txt || { tail -30 ../"$1".txt ffbuild/config.log; exit 1; }
+    --enable-static --disable-shared --enable-pic --enable-small --enable-encoder=aac --enable-decoder=ac3,eac3,dca,truehd,mp3float,mp2float,flac,opus,vorbis > ../"$1".txt || { tail -30 ../"$1".txt ffbuild/config.log; exit 1; }
   make -j"$(sysctl -n hw.ncpu)" install >> ../"$1".txt 2>&1 || { tail -30 ../"$1".txt; exit 1; }
   libtool -static -o libSonFFmpeg.a fini/lib/libavcodec.a fini/lib/libswresample.a fini/lib/libavutil.a 2>/dev/null; cd ..
 }

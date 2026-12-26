@@ -75,6 +75,7 @@ Il faut un Mac avec Xcode et [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 git clone https://github.com/Feunneck/aura-ios.git
 cd aura-ios
 # décompresser MobileVLCKit.xcframework dans Vendor/ (lien dans .github/workflows/compiler.yml)
+Decodeur/ffmpeg.sh
 xcodegen generate
 open Aura.xcodeproj
 ```
@@ -95,6 +96,6 @@ Deux limites à connaître :
 
 ## Crédits
 
-[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB.
+[VLCKit](https://code.videolan.org/videolan/VLCKit) (LGPL 2.1), [FFmpeg](https://ffmpeg.org) (LGPL 2.1, décodeurs de son seulement, construits par `Decodeur/ffmpeg.sh`), [Google Cast SDK](https://developers.google.com/cast), [TMDB](https://www.themoviedb.org), [OpenSubtitles](https://www.opensubtitles.com), TheIntroDB.
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

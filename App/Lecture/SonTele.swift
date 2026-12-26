@@ -1,33 +1,24 @@
-import AVFoundation
+import Foundation
 
 /// Convertit un son que les télés lisent mal (Dolby, DTS…) en AAC stéréo, lisible partout.
+/// Tout se fait dans l'appli : les codecs d'iOS passent par un service partagé, qui peut manquer iPhone verrouillé.
 enum SonTele {
     static let conversion: Decoupage.Conversion = { piste, paquets, rangs in
         guard !rangs.isEmpty else { return [] }
-        guard let (premier, sons) = DecodeurSon.stereo(piste, paquets), !sons.isEmpty else { return nil }
-        guard let stereo = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 2) else { return nil }
-        var a = AudioStreamBasicDescription(); a.mFormatID = kAudioFormatMPEG4AAC; a.mSampleRate = 48_000; a.mChannelsPerFrame = 2; a.mFramesPerPacket = 1024
-        guard let aac = AVAudioFormat(streamDescription: &a), let enco = AVAudioConverter(from: stereo, to: aac) else { return nil }
-        enco.bitRate = 192_000
+        guard rangs.count < 20_000, let (premier, sons) = DecodeurSon.stereo(piste, paquets), !sons.isEmpty else { return nil }
         // Tous les morceaux partagent la même grille : quelques images d'élan, jetées ensuite, évitent le clic à la jonction.
-        let elan = 5, voulus = rangs.count, n = sons.count / 2, amorce = Int64(enco.primeInfo.leadingFrames > 0 ? enco.primeInfo.leadingFrames : 2112)
-        let longueur = (voulus + elan + 4) * 1024, debut = Int(clamping: rangs.lowerBound * 1024 - Int64(elan * 1024) + amorce - premier)
-        guard let mix = AVAudioPCMBuffer(pcmFormat: stereo, frameCapacity: AVAudioFrameCount(longueur)), let m = mix.floatChannelData else { return nil }
-        mix.frameLength = AVAudioFrameCount(longueur)
-        sons.withUnsafeBufferPointer { s in
-            for i in 0..<longueur {
-                let j = debut + i
-                guard j >= 0, j < n else { m[0][i] = 0; m[1][i] = 0; continue }
-                m[0][i] = max(-1, min(1, s[2 * j])); m[1][i] = max(-1, min(1, s[2 * j + 1]))
-            }
+        let elan = 4, images = rangs.count + elan + 1, n = sons.count / 2
+        let debut = Int(clamping: (rangs.lowerBound - Int64(elan) + 1) * 1024 - premier)
+        var mix = [Float](repeating: 0, count: images * 2048)
+        for i in max(0, -debut)..<max(max(0, -debut), min(images * 1024, n - debut)) {
+            let j = 2 * (debut + i)
+            mix[2 * i] = max(-1, min(1, sons[j])); mix[2 * i + 1] = max(-1, min(1, sons[j + 1]))
         }
-        let place = AVAudioCompressedBuffer(format: aac, packetCapacity: AVAudioPacketCount(voulus + elan + 8), maximumPacketSize: max(1536, enco.maximumOutputPacketSize))
-        var servi = false, erreur: NSError?
-        let f = enco.convert(to: place, error: &erreur) { _, etat in
-            if servi { etat.pointee = .endOfStream; return nil }
-            servi = true; etat.pointee = .haveData; return mix
-        }
-        guard f != .error, Int(place.packetCount) >= elan + voulus, let z = place.packetDescriptions else { return nil }
-        return (elan..<(elan + voulus)).map { Data(bytes: place.data.advanced(by: Int(z[$0].mStartOffset)), count: Int(z[$0].mDataByteSize)) }
+        var octets = [UInt8](repeating: 0, count: images * 1536), tailles = [Int32](repeating: 0, count: images)
+        let faites = Int(aura_aac_encoder(mix, Int32(images), &octets, Int32(octets.count), &tailles))
+        guard faites >= elan + rangs.count else { return nil }
+        var place = 0, l: [Data] = []; l.reserveCapacity(rangs.count)
+        for i in 0..<(elan + rangs.count) { let t = Int(tailles[i]); if i >= elan { l.append(Data(octets[place..<(place + t)])) }; place += t }
+        return l
     }
 }
