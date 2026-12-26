@@ -137,7 +137,7 @@ final class Decoupage: @unchecked Sendable {
 
     static func asc(_ p: Matroska.Piste, converti: Bool) -> Data {
         if converti { return Data([0x11, 0x90]) }
-        if p.prive.count >= 2 { return p.prive }
+        if (2...64).contains(p.prive.count) { return p.prive }
         let f = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000].firstIndex(of: Int(p.frequence)) ?? 3
         let v = UInt16(2 << 11 | f << 7 | min(7, p.canaux) << 3)
         return Data([UInt8(v >> 8), UInt8(v & 255)])

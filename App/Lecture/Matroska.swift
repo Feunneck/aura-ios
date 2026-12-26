@@ -26,6 +26,9 @@ final class Matroska: @unchecked Sendable {
     /// Images complètes de la vidéo : instant et position de leur groupe.
     private(set) var reperes: [(temps: Int64, groupe: Int)] = []
     private var premierGroupe = 0
+    /// Au-delà d'une semaine, l'heure vient d'un fichier abîmé.
+    private static let maximum = 600_000.0
+    private func plausible(_ t: Int64) -> Bool { abs(secondes(t)) < Self.maximum }
 
     var video: Piste? { pistes.first { $0.genre == 1 && $0.lisible } }
     var sons: [Piste] { pistes.filter { $0.genre == 2 && $0.lisible } }
@@ -66,6 +69,7 @@ final class Matroska: @unchecked Sendable {
     private func element(_ i: Int, _ limite: Int) -> Element? {
         guard i < limite, let (id, a) = nombre(i, brut: true), let (l, b) = nombre(i + a) else { return nil }
         let c = i + a + b
+        guard c <= limite else { return nil }
         return Element(id: id, corps: c, fin: l < 0 || l > limite - c ? limite : c + l, inconnue: l < 0)
     }
     private func enfants(_ a: Int, _ b: Int, _ f: (Element) -> Bool) {
@@ -102,6 +106,7 @@ final class Matroska: @unchecked Sendable {
             var d = 0.0
             enfants(e.corps, e.fin) { x in if x.id == 0x2AD7B1 { echelle = max(1, Int64(valeur(x))) } else if x.id == 0x4489 { d = reel(x.corps, x.fin - x.corps) }; return true }
             duree = d * Double(echelle) / 1e9
+            if !duree.isFinite || duree < 0 || duree > Self.maximum { duree = 0 }
         case 0x1654AE6B: enfants(e.corps, e.fin) { x in if x.id == 0xAE { pistes.append(piste(x)) }; return true }
         case 0x1C53BB6B: lireIndex(e)
         default: break
@@ -138,6 +143,8 @@ final class Matroska: @unchecked Sendable {
             }
             return true
         }
+        p.canaux = max(1, min(8, p.canaux)); p.largeur = max(0, min(16_384, p.largeur)); p.hauteur = max(0, min(16_384, p.hauteur)); p.duree = max(0, min(1_000_000_000, p.duree))
+        if p.genre == 2, !(8000...192_000).contains(p.frequence) { p.lisible = false }
         return p
     }
     private func lireIndex(_ e: Element) {
@@ -149,7 +156,7 @@ final class Matroska: @unchecked Sendable {
                 if x.id == 0xB7 { var n = 0, g = -1; enfants(x.corps, x.fin) { y in if y.id == 0xF7 { n = valeur(y) } else if y.id == 0xF1 { g = valeur(y) }; return true }; l.append((n, g)) }
                 return true
             }
-            if t >= 0, let g = l.first(where: { v == nil || $0.0 == v }), g.1 >= 0, debut + g.1 < taille { reperes.append((t, debut + g.1)) }
+            if t >= 0, plausible(t), let g = l.first(where: { v == nil || $0.0 == v }), g.1 >= 0, debut + g.1 < taille { reperes.append((t, debut + g.1)) }
             return true
         }
     }
@@ -194,6 +201,7 @@ final class Matroska: @unchecked Sendable {
         if groupage == 0 { images = [i..<b] } else {
             // Plusieurs images dans un bloc : leurs tailles sont écrites devant, de trois façons possibles.
             let c = Int(octet(i)) + 1; i += 1
+            guard i <= b else { return nil }
             var tailles: [Int] = []
             if groupage == 2 { tailles = Array(repeating: (b - i) / c, count: c) }
             else if groupage == 1 {
@@ -201,11 +209,12 @@ final class Matroska: @unchecked Sendable {
             } else if c > 1 {
                 guard let (s, l) = nombre(i) else { return nil }
                 i += l; tailles = [s]
-                for _ in 0..<(c - 2) { guard let (v, l) = nombre(i), let s = tailles.last else { return nil }; i += l; tailles.append(s + v - ((1 << (7 * l - 1)) - 1)) }
+                for _ in 0..<(c - 2) { guard let (v, l) = nombre(i), let s = tailles.last else { return nil }; i += l; tailles.append(s &+ v &- ((1 << (7 * l - 1)) - 1)) }
             }
-            if groupage != 2 { tailles.append(b - i - tailles.reduce(0, +)) }
-            for s in tailles { guard s >= 0, i + s <= b else { return nil }; images.append(i..<(i + s)); i += s }
+            if groupage != 2 { tailles.append(b &- i &- tailles.reduce(0, &+)) }
+            for s in tailles { guard s >= 0, i <= b, s <= b - i else { return nil }; images.append(i..<(i + s)); i += s }
         }
-        return Bloc(piste: n, temps: t + ecart, cle: cle ?? (marques & 0x80 != 0), images: images, duree: d)
+        guard plausible(t &+ ecart) else { return nil }
+        return Bloc(piste: n, temps: t &+ ecart, cle: cle ?? (marques & 0x80 != 0), images: images, duree: d.flatMap { plausible($0) ? $0 : nil })
     }
 }

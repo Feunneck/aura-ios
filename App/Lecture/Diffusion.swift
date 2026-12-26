@@ -234,7 +234,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             i.streamType = media.enDirect ? .live : .buffered
             if e.decoupe { i.hlsSegmentFormat = .FMP4; i.hlsVideoSegmentFormat = .FMP4 }
             else if e.format == .hls { i.hlsSegmentFormat = .TS; i.hlsVideoSegmentFormat = .MPEG2_TS }
-            if let texte { i.mediaTracks = [GCKMediaTrack(identifier: 900, contentIdentifier: texte.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles, name: "Ajoutés dans Aura", languageCode: "fr", customData: nil)] }
+            if let texte { i.mediaTracks = [GCKMediaTrack(identifier: 900, contentIdentifier: texte.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles, name: "Ajoutés dans Aura", languageCode: "fr", customData: nil)].compactMap { $0 } }
             i.metadata = Self.habillage(media)
             let r = GCKMediaLoadRequestDataBuilder()
             r.mediaInformation = i.build()

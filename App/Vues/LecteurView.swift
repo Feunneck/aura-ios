@@ -264,12 +264,13 @@ struct LecteurView: View {
         } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(RondSombre()).frame(minWidth: 44, minHeight: 44) }
         .accessibilityLabel("Options")
     }
+    private func annulerSuite() { enchaine?.cancel(); enchaine = nil; compte = nil; commandes = true }
     @ViewBuilder private var episodeSuivant: some View {
         if let n = media?.suivant, let compte, lecteur.etat == .fini {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Épisode suivant dans \(compte) s").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
                 Text("\(n.code) · \(n.titre)").font(.headline).lineLimit(2)
-                HStack { BoutonLecture(texte: "Lire") { suivant() }; Button("Annuler") { enchaine?.cancel(); enchaine = nil; compte = nil; commandes = true }.font(.headline).foregroundStyle(.white).frame(minWidth: 90, minHeight: 50) }
+                HStack { BoutonLecture(texte: "Lire") { suivant() }; Button("Annuler") { annulerSuite() }.font(.headline).foregroundStyle(.white).frame(minWidth: 90, minHeight: 50) }
             }.padding(16).frame(width: 320).background(Color.carte, in: RoundedRectangle(cornerRadius: 20)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(20)
         }
     }
