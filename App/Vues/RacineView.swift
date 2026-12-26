@@ -48,7 +48,8 @@ struct RacineView: View {
             guard !lecteur.presente, lecteur.etat == .fini, let m = lecteur.media else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
-            if m.suivant != nil, magasin.enchainer { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m, reduit: true) } else { lecteur.arreter() }
+            // Appli quittée : une nouvelle vidéo ne peut pas s'ouvrir dans la fenêtre flottante.
+            if m.suivant != nil, magasin.enchainer, !lecteur.suiteAnnulee, !lecteur.pip.actif || UIApplication.shared.applicationState == .active { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m, reduit: true) } else { lecteur.arreter() }
         }
         .sensoryFeedback(.selection, trigger: navigation.onglet)
     }

@@ -101,7 +101,7 @@ final class Matroska: @unchecked Sendable {
                 if id == 0x1C53BB6B { trouve = place }
                 return true
             }
-            if trouve > 0 { index = trouve }
+            if trouve > 0, trouve < taille - debut { index = trouve }
         case 0x1549A966:
             var d = 0.0
             enfants(e.corps, e.fin) { x in if x.id == 0x2AD7B1 { echelle = max(1, Int64(valeur(x))) } else if x.id == 0x4489 { d = reel(x.corps, x.fin - x.corps) }; return true }
@@ -156,7 +156,7 @@ final class Matroska: @unchecked Sendable {
                 if x.id == 0xB7 { var n = 0, g = -1; enfants(x.corps, x.fin) { y in if y.id == 0xF7 { n = valeur(y) } else if y.id == 0xF1 { g = valeur(y) }; return true }; l.append((n, g)) }
                 return true
             }
-            if t >= 0, plausible(t), let g = l.first(where: { v == nil || $0.0 == v }), g.1 >= 0, debut + g.1 < taille { reperes.append((t, debut + g.1)) }
+            if t >= 0, plausible(t), let g = l.first(where: { v == nil || $0.0 == v }), g.1 >= 0, g.1 < taille - debut { reperes.append((t, debut + g.1)) }
             return true
         }
     }

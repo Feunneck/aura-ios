@@ -32,7 +32,12 @@ struct CommandeTele: LiveActivityIntent {
     @Parameter(title: "Commande") var geste: GesteTele
     init() {}
     init(_ g: GesteTele) { geste = g }
-    @MainActor func perform() async throws -> some IntentResult { GesteTele.agir?(geste); return .result() }
+    @MainActor func perform() async throws -> some IntentResult {
+        if let agir = GesteTele.agir { agir(geste) }
+        // Aura a été fermée : plus personne ne tient la télé, ces boutons n'ont plus de sens.
+        else { for a in Activity<ActiviteTele>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
+        return .result()
+    }
 }
 
 struct VueActiviteTele: View {

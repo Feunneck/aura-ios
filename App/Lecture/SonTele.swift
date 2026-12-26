@@ -2,26 +2,41 @@ import AVFoundation
 
 /// Convertit le son Dolby ou MP3 d'un MKV en AAC stéréo, que toutes les télés savent lire.
 enum SonTele {
-    /// Canaux réellement codés : l'en-tête du MKV se trompe parfois.
-    static func canaux(_ d: Data, _ codec: String, _ annonces: Int) -> Int {
+    /// Disposition réellement codée, lue dans le son : l'en-tête du MKV se trompe parfois. `mode` est celui du Dolby, 2 pour la stéréo.
+    static func disposition(_ d: Data, _ annonces: Int) -> (canaux: Int, mode: Int, graves: Bool) {
         let b = [UInt8](d.prefix(8))
-        guard b.count == 8, b[0] == 0x0B, b[1] == 0x77 else { return max(1, min(annonces, 2)) }
+        guard b.count == 8, b[0] == 0x0B, b[1] == 0x77 else { return annonces > 1 ? (2, 2, false) : (1, 1, false) }
         let table = [2, 1, 2, 3, 3, 4, 4, 5]
-        if b[5] >> 3 > 10 { return table[Int(b[4] >> 1 & 7)] + Int(b[4] & 1) }
-        let mode = Int(b[6] >> 5)
+        if b[5] >> 3 > 10 { let m = Int(b[4] >> 1 & 7), g = b[4] & 1 == 1; return (table[m] + (g ? 1 : 0), m, g) }
+        let m = Int(b[6] >> 5)
         // Le bit du caisson de basses se déplace selon les réglages écrits avant lui.
-        let saute = (mode & 1 == 1 && mode != 1 ? 2 : 0) + (mode & 4 != 0 ? 2 : 0) + (mode == 2 ? 2 : 0)
-        return table[mode] + Int(b[6] >> UInt8(4 - saute) & 1)
+        let saute = (m & 1 == 1 && m != 1 ? 2 : 0) + (m & 4 != 0 ? 2 : 0) + (m == 2 ? 2 : 0), g = b[6] >> UInt8(4 - saute) & 1 == 1
+        return (table[m] + (g ? 1 : 0), m, g)
+    }
+    /// Gauche et droite toujours en tête : le mélange stéréo a besoin de savoir qui est qui.
+    private static func plan(_ mode: Int, _ graves: Bool) -> AudioChannelLayoutTag? {
+        switch (mode, graves) {
+        case (1, _), (0, false), (2, false): nil
+        case (0, true), (2, true): kAudioChannelLayoutTag_DVD_4
+        case (3, false): kAudioChannelLayoutTag_MPEG_3_0_A
+        case (3, true): kAudioChannelLayoutTag_DVD_10
+        case (4, false): kAudioChannelLayoutTag_ITU_2_1
+        case (4, true): kAudioChannelLayoutTag_DVD_5
+        case (5, false): kAudioChannelLayoutTag_MPEG_4_0_A
+        case (5, true): kAudioChannelLayoutTag_DVD_11
+        case (6, false): kAudioChannelLayoutTag_ITU_2_2
+        case (6, true): kAudioChannelLayoutTag_DVD_6
+        case (7, false): kAudioChannelLayoutTag_MPEG_5_0_A
+        default: kAudioChannelLayoutTag_MPEG_5_1_A
+        }
     }
     static let conversion: Decoupage.Conversion = { piste, paquets, premier, rangs in
         guard let tete = paquets.first, !rangs.isEmpty else { return rangs.isEmpty ? [] : nil }
-        let mp3 = piste.codec.hasPrefix("A_MPEG"), nb = canaux(tete, piste.codec, piste.canaux)
+        let mp3 = piste.codec.hasPrefix("A_MPEG"), (nb, mode, graves) = disposition(tete, piste.canaux), parPaquet: UInt32 = !mp3 ? 1536 : piste.frequence < 32_000 ? 576 : 1152
         var d = AudioStreamBasicDescription()
         d.mFormatID = mp3 ? kAudioFormatMPEGLayer3 : piste.codec == "A_EAC3" ? kAudioFormatEnhancedAC3 : kAudioFormatAC3
-        d.mSampleRate = piste.frequence; d.mFramesPerPacket = mp3 ? 1152 : 1536; d.mChannelsPerFrame = UInt32(nb)
-        // Gauche, droite, centre, graves, arrières : le mélange stéréo a besoin de savoir qui est qui.
-        let plan: AudioChannelLayoutTag? = switch nb { case 6: kAudioChannelLayoutTag_MPEG_5_1_A; case 5: kAudioChannelLayoutTag_MPEG_5_0_A; default: nil }
-        let sortie = plan.flatMap { AVAudioChannelLayout(layoutTag: $0) }.map { AVAudioFormat(standardFormatWithSampleRate: 48_000, channelLayout: $0) } ?? AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: UInt32(nb))
+        d.mSampleRate = piste.frequence; d.mFramesPerPacket = parPaquet; d.mChannelsPerFrame = UInt32(nb)
+        let sortie = plan(mode, graves).flatMap { AVAudioChannelLayout(layoutTag: $0) }.map { AVAudioFormat(standardFormatWithSampleRate: 48_000, channelLayout: $0) } ?? AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: UInt32(nb))
         guard let entree = AVAudioFormat(streamDescription: &d), let sortie, let deco = AVAudioConverter(from: entree, to: sortie) else { return nil }
 
         // Décodage
@@ -57,8 +72,8 @@ enum SonTele {
             let j = debut + i
             guard j >= 0, j < n else { m[0][i] = 0; m[1][i] = 0; continue }
             var g = voies[0][j], r = nb > 1 ? voies[1][j] : g
-            if nb == 6 { let c = voies[2][j] * 0.707; g = (g + c + voies[4][j] * 0.6) * 0.7; r = (r + c + voies[5][j] * 0.6) * 0.7 }
-            else if nb == 5 { let c = voies[2][j] * 0.707; g = (g + c + voies[3][j] * 0.6) * 0.7; r = (r + c + voies[4][j] * 0.6) * 0.7 }
+            if mode == 7, graves { let c = voies[2][j] * 0.707; g = (g + c + voies[4][j] * 0.6) * 0.7; r = (r + c + voies[5][j] * 0.6) * 0.7 }
+            else if mode == 7 { let c = voies[2][j] * 0.707; g = (g + c + voies[3][j] * 0.6) * 0.7; r = (r + c + voies[4][j] * 0.6) * 0.7 }
             else if nb > 2 { var x: Float = 0; for k in 2..<nb { x += voies[k][j] }; g = (g + x * 0.6) * 0.7; r = (r + x * 0.6) * 0.7 }
             m[0][i] = max(-1, min(1, g)); m[1][i] = max(-1, min(1, r))
         }

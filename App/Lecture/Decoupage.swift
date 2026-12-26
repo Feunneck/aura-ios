@@ -63,6 +63,8 @@ final class Decoupage: @unchecked Sendable {
         if nom == "film.m3u8" { return (liste, Data(maitre().utf8)) }
         if nom == "v.m3u8" { return (liste, Data(playlist("v").utf8)) }
         if nom == "v.mp4" { return (mp4, Boites.debut(video: video)) }
+        if nom == "sous.vtt", let ajout { return ("text/vtt", Data(ajout.utf8)) }
+        if nom == "sous.m3u8" { return (liste, listeTexte("sous.vtt")) }
         let p = nom.split(whereSeparator: { "-.".contains($0) }).map(String.init)
         guard let tete = p.first, let genre = tete.first, let ext = p.last else { return nil }
         let k = p.count == 3 ? Int(p[1]) : nil
@@ -74,8 +76,6 @@ final class Decoupage: @unchecked Sendable {
             if ext == "mp4" { return ("audio/mp4", Boites.debut(son: Self.asc(s.piste, converti: s.converti), frequence: Int(s.frequence), canaux: s.converti ? 2 : s.piste.canaux)) }
             if ext == "m4s", let k, bornes.indices.contains(k) { return morceau(s, k).map { ("audio/mp4", $0) } }
         }
-        if nom == "sous.vtt", let ajout { return ("text/vtt", Data(ajout.utf8)) }
-        if nom == "sous.m3u8" { return (liste, listeTexte("sous.vtt")) }
         if genre == "t", mkv.textes.indices.contains(n) {
             if ext == "m3u8" { return (liste, listeTexte("t\(n).vtt")) }
             if ext == "vtt" { return ("text/vtt", Data(soustitres(mkv.textes[n]).utf8)) }
@@ -147,7 +147,7 @@ final class Decoupage: @unchecked Sendable {
         // Les images de son tombent sur une grille fixe, la même pour tous les morceaux : aucun trou d'un morceau à l'autre.
         func rang(_ t: Double) -> Int64 { max(0, Int64(((t * f - Double(s.origine)) / 1024).rounded(.up))) }
         let n0 = k == 0 ? 0 : rang(bornes[k].temps), n1 = max(n0, rang(limite(k + 1)))
-        let paquet: Double = s.converti ? (s.piste.codec.hasPrefix("A_MPEG") ? 1152 : 1536) / s.piste.frequence : 1024 / f
+        let paquet: Double = s.converti ? (!s.piste.codec.hasPrefix("A_MPEG") ? 1536 : s.piste.frequence < 32_000 ? 576 : 1152) / s.piste.frequence : 1024 / f
         let marge = s.converti ? 0.2 : 0.05
         let t0 = (Double(s.origine) + Double(n0) * 1024) / f - marge, t1 = (Double(s.origine) + Double(n1) * 1024) / f + marge
         var l: [(Double, Range<Int>)] = []
@@ -163,7 +163,10 @@ final class Decoupage: @unchecked Sendable {
         var e: [Data] = [], debut = n0
         if s.converti {
             guard let p = l.first else { return Boites.morceau(k + 1, base: UInt64(max(0, s.origine + n0 * 1024)), [], video: false) { _ in } }
-            guard let r = conversion(s.piste, l.map { donnees($0.1) }, Int64((p.0 * f).rounded()) - s.origine, n0..<n1) else { return nil }
+            guard let r = conversion(s.piste, l.map { donnees($0.1) }, Int64((p.0 * f).rounded()) - s.origine, n0..<n1) else {
+                // Un passage abîmé reste muet ; seul le tout premier morceau décide si ce son est lisible.
+                return k == 0 ? nil : Boites.morceau(k + 1, base: UInt64(max(0, s.origine + n0 * 1024)), [], video: false) { _ in }
+            }
             e = r
         } else {
             var suivant = n0, premier = true
@@ -181,7 +184,10 @@ final class Decoupage: @unchecked Sendable {
 
     // MARK: sous-titres
 
+    /// Tout le fichier est à parcourir : une fois par langue suffit. La file de l'atelier est seule à y toucher.
+    private var gardes: [Int: String] = [:]
     private func soustitres(_ p: Matroska.Piste) -> String {
+        if let g = gardes[p.numero] { return g }
         var s = "WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:0\n\n"
         func heure(_ t: Double) -> String { let m = Int((max(0, t) * 1000).rounded()); return String(format: "%02d:%02d:%02d.%03d", m / 3_600_000, m / 60_000 % 60, m / 1000 % 60, m % 1000) }
         let ass = p.codec.hasPrefix("S_TEXT/ASS") || p.codec.hasPrefix("S_TEXT/SSA")
@@ -194,6 +200,7 @@ final class Decoupage: @unchecked Sendable {
             if !t.isEmpty { s += "\(heure(a)) --> \(heure(a + d))\n\(t)\n\n" }
             return true
         }
+        gardes[p.numero] = s
         return s
     }
 }

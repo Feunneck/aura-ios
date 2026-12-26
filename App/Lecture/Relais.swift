@@ -174,9 +174,11 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         fichiers[n] = c
         c.stateUpdateHandler = { [weak self] e in switch e { case .failed, .cancelled: self?.fichiers[n] = nil; default: break } }
         atelier.async { [weak self] in
+            // Après une avance rapide, la télé a déjà raccroché sur les morceaux d'avant.
+            guard let self, self.file.sync(execute: { self.fichiers[n] != nil }) else { return }
             let r = film ? d?.reponse(nom) : s.map { ("text/vtt", $0) }
-            self?.file.async {
-                guard let self, self.fichiers[n] != nil else { c.cancel(); return }
+            self.file.async {
+                guard self.fichiers[n] != nil else { c.cancel(); return }
                 guard let r else { self.repondre(c, 404, ["Content-Length": "0"]); return }
                 self.recus += r.1.count
                 self.repondre(c, 200, ["Content-Type": r.0, "Cache-Control": "no-store", "Content-Length": "\(r.1.count)"], seule ? Data() : r.1)
@@ -212,7 +214,9 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         return Data((t + "\r\n").utf8)
     }
     private func repondre(_ c: NWConnection, _ code: Int, _ plus: [String: String], _ corps: Data = Data()) {
-        c.send(content: tete(code, plus) + corps, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
+        // Deux envois : un morceau de film 4K n'est pas recopié en mémoire.
+        if !corps.isEmpty { c.send(content: tete(code, plus), completion: .contentProcessed { _ in }) }
+        c.send(content: corps.isEmpty ? tete(code, plus) : corps, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })
     }
 
     // MARK: réponse du fournisseur

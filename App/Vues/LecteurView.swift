@@ -264,7 +264,7 @@ struct LecteurView: View {
         } label: { Image(systemName: "ellipsis").font(.system(size: 17, weight: .bold)).foregroundStyle(.white).frame(width: 40, height: 40).modifier(RondSombre()).frame(minWidth: 44, minHeight: 44) }
         .accessibilityLabel("Options")
     }
-    private func annulerSuite() { enchaine?.cancel(); enchaine = nil; compte = nil; commandes = true }
+    private func annulerSuite() { enchaine?.cancel(); enchaine = nil; compte = nil; commandes = true; lecteur.suiteAnnulee = true }
     @ViewBuilder private var episodeSuivant: some View {
         if let n = media?.suivant, let compte, lecteur.etat == .fini {
             VStack(alignment: .leading, spacing: 10) {

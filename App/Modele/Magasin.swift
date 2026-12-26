@@ -743,7 +743,8 @@ final class Magasin {
         // Une autre version choisie à la main passe devant le fichier gardé sur l'iPhone.
         var cles = f.versions.map { "film-\($0.id)" }
         if let k = cles.first(where: { fichierLocal($0) != nil }), let gardee = versionLocale(k) {
-            if let v, v.id != gardee { cles = [] } else if let i = l.firstIndex(where: { $0.id == gardee }) { l.insert(l.remove(at: i), at: 0) }
+            let voulue = v?.id ?? f.versions.lazy.compactMap { self.choix["vf\($0.id)"] }.first
+            if let voulue, voulue != gardee, Reseau.partage.enLigne { cles = [] } else if let i = l.firstIndex(where: { $0.id == gardee }) { l.insert(l.remove(at: i), at: 0) }
         }
         // La version choisie, puis une autre en secours si son fichier manque.
         return Media(id: f.cleListe, titre: f.titre, sousTitre: [f.annee.map(String.init), l.count > 1 ? l[0].nom : nil].compactMap { $0 }.joined(separator: " · "), image: f.affiche, contexte: .film(f, l[0]),

@@ -28,6 +28,8 @@ final class Lecteur {
     /// L'écran du lecteur est encore visible, même en train de se ranger : il garde l'image jusqu'au bout.
     var ecran = false
     /// La lecture continue en petit, au-dessus des onglets.
+    /// L'épisode suivant a été refusé : fermer l'écran ne doit pas le lancer.
+    @ObservationIgnored var suiteAnnulee = false
     /// L'image est sur un appareil AirPlay : l'iPhone n'a rien à montrer.
     private(set) var exterieur = false
     var mini: Bool { media != nil && !presente && !pip.actif }
@@ -221,6 +223,7 @@ final class Lecteur {
 
     func ouvrir(_ m: Media, a position: Double = 0, reduit: Bool = false) {
         let zappe = media != nil
+        suiteAnnulee = false
         chronoZero(); memoire.zap(Self.temps)
         liberer()
         // Zapper vite relance l'attente : seule la dernière chaîne demandée est ouverte.

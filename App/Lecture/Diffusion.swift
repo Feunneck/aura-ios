@@ -202,7 +202,12 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             etat = .erreur(parIPhone && Relais.adresseWifi() == nil ? "Ton iPhone n'est pas sur un Wi-Fi : connecte-le au même réseau que la télé." : media.enDirect ? "La télé n'arrive pas à lire cette chaîne." : "La télé n'arrive pas à lire ce format.")
             relais.arreter(); veilleuse.eteindre()
             // Le fournisseur sait peut-être pourquoi : un abonnement expiré n'a rien à voir avec la télé.
-            if !fichier { let id = media.id; Task { if let d = await diagnostiquer(), self.media?.id == id, case .erreur = etat { etat = .erreur(d.texte) } } }
+            if !fichier { let id = media.id; Task {
+                guard var d = await diagnostiquer() else { return }
+                // Le serveur compte encore notre propre essai pendant un instant : on redemande avant d'accuser un autre écran.
+                if !d.sur { try? await Task.sleep(for: .seconds(10)); guard let e = await diagnostiquer() else { return }; d = e }
+                if self.media?.id == id, case .erreur = etat { etat = .erreur(d.texte) }
+            } }
             return
         }
         let e = plan[rang], essai = rang
@@ -288,7 +293,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         case .paused: garde?.cancel(); etat = .pause
         case .buffering, .loading: etat = .chargement
         case .idle:
-            if s.idleReason == .finished { terminer() }
+            if s.idleReason == .finished, aLu { terminer() }
             if s.idleReason == .error { if aLu { aLu = false; if media?.enDirect == false { depart = position }; essayer() } else { suivant(essaiRequete) } }
         default: break
         }
@@ -332,6 +337,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             guard let self else { return }
             self.compte = nil; self.enchainement = nil
             if self.connecte, self.etat == .fini, self.media?.id == m.id { self.enchainer?(m) }
+            self.montrer()
         }
     }
     func annulerSuite() { if enchainement != nil { enchainement?.cancel(); enchainement = nil; compte = nil; if etat == .fini { veilleuse.eteindre(); montrer() } } }
@@ -339,7 +345,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     // MARK: écran verrouillé
 
     private func montrer() {
-        guard connecte, let m = media, compte != nil || etat != .fini, etat != .repos, !{ if case .erreur = etat { true } else { false } }() else {
+        guard connecte, let m = media, enchainement != nil || etat != .fini, etat != .repos, !{ if case .erreur = etat { true } else { false } }() else {
             if let a = activite { activite = nil; montre = nil; Task { await a.end(nil, dismissalPolicy: .immediate) } }
             return
         }
