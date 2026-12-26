@@ -15,11 +15,11 @@ targets:
   Aura:
     type: application
     platform: iOS
-    sources: [App, Partage, {path: Decodeur, excludes: ["*.sh"]}]
+    sources: [App, Partage, {path: Decodeur, excludes: ["*.sh", "*.c"]}]
     dependencies:
       - {package: GoogleCast, product: GoogleCastDynamic}
       - {framework: Vendor/MobileVLCKit.xcframework, embed: true}
-      - {framework: Vendor/SonFFmpeg.xcframework, embed: false}
+      - {framework: Vendor/SonAura.xcframework, embed: false}
       - {target: AuraWidgets, embed: true}
     settings:
       base:

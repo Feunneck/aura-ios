@@ -37,8 +37,8 @@ jobs:
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: son
         with:
-          path: Vendor/SonFFmpeg.xcframework
-          key: son-${{ hashFiles('Decodeur/ffmpeg.sh') }}
+          path: Vendor/SonAura.xcframework
+          key: son-${{ hashFiles('Decodeur/*') }}
       - name: Décodeur de son
         if: steps.son.outputs.cache-hit != 'true'
         continue-on-error: true
@@ -67,7 +67,7 @@ jobs:
         continue-on-error: true
         env:
           # Les parcours d'écran prennent plus de la moitié du temps : seulement si le message contient [complet] ou au lancement à la main.
-          LEGER: -only-testing:AuraTests/AuraTests/testDiag -only-testing:AuraTests/AuraTests/testMkvEnMorceaux
+          LEGER: -only-testing:AuraTests/AuraTests/testDiag -only-testing:AuraTests/AuraTests/testMkvEnMorceaux -only-testing:AuraTests/AuraTests/testSonDolbyPourLaTele
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c "
