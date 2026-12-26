@@ -29,15 +29,15 @@ final class ParcoursTests: XCTestCase {
         // Le tout premier flux de la machine de test est parfois lent.
         for _ in 0..<25 where !app.buttons["lecture-pause"].isEnabled { sleep(1) }; sleep(2); photo("05-chaine")
         XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "La vidéo ne démarre pas")
-        app.buttons["qualite"].firstMatch.tap(); sleep(1); photo("05b-qualites")
+        reveiller(app, "qualite"); app.buttons["qualite"].firstMatch.tap(); sleep(1); photo("05b-qualites")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'HD'")).firstMatch.tap(); sleep(9); XCTAssertTrue(app.buttons["lecture-pause"].isEnabled, "Changer de qualité coupe la lecture")
         // Pause du direct : la suite s'enregistre, puis reprend au même endroit.
         app.buttons["lecture-pause"].tap(); sleep(7); photo("25-direct-pause")
         app.buttons["lecture-pause"].tap(); sleep(9); photo("26-direct-differe")
         XCTAssertTrue(app.buttons["revenir"].exists, "Le différé ne démarre pas"); XCTAssertTrue(app.buttons["lecture-pause"].isEnabled)
-        app.buttons["revenir"].tap(); sleep(8); XCTAssertFalse(app.buttons["revenir"].exists)
-        app.buttons["Plein écran"].tap(); sleep(2); photo("06-chaine-large")
-        app.buttons["liste-chaines"].tap(); sleep(2); photo("37-liste-rapide")
+        reveiller(app, "revenir"); app.buttons["revenir"].tap(); sleep(8); XCTAssertFalse(app.buttons["revenir"].exists)
+        reveiller(app, "Plein écran"); app.buttons["Plein écran"].tap(); sleep(2); photo("06-chaine-large")
+        reveiller(app, "liste-chaines"); app.buttons["liste-chaines"].tap(); sleep(2); photo("37-liste-rapide")
         app.buttons["Fermer la liste"].tap(); sleep(1)
         // Fermer réduit : la vidéo continue au-dessus des onglets, d'un onglet à l'autre.
         app.buttons["fermer"].tap(); XCTAssertTrue(app.buttons["mini-pause"].waitForExistence(timeout: 8)); sleep(3); photo("38-mini")
@@ -73,6 +73,10 @@ final class ParcoursTests: XCTestCase {
         arreter(app); photo("11-film-reprise")
         onglet(app, "Accueil"); app.swipeUp(); sleep(1); photo("12-reprendre")
         XCTAssertTrue(app.buttons["reprendre"].firstMatch.exists)
+    }
+    /// Sur une machine lente, les commandes du lecteur s'effacent avant l'appui : on les rappelle.
+    @MainActor private func reveiller(_ app: XCUIApplication, _ id: String) {
+        for _ in 0..<3 where !app.buttons[id].firstMatch.exists { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap(); sleep(1) }
     }
     @MainActor func test4Series() {
         let app = ouvrir(); XCTAssertTrue(app.buttons["une-film-100"].waitForExistence(timeout: 40))
