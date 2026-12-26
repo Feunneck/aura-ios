@@ -25,7 +25,9 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     /// Pendant un chargement : ce qui traîne, et à quelle vitesse.
     private(set) var debit: String?
     /// Ce que la télé jouait quand la liaison est tombée : elle reprendra là.
-    @ObservationIgnored private var perdu: (media: Media, position: Double, plan: [EnvoiTele], rang: Int, pause: Bool, appareil: String)?
+    @ObservationIgnored private var perdu: (media: Media, position: Double, plan: [EnvoiTele], rang: Int, pause: Bool, appareil: String, quand: Date, duree: Double?)?
+    /// Dernière fois que la télé a pris des octets pendant une coupure de liaison.
+    @ObservationIgnored private var servi = Date.distantPast
     /// Liaison tombée : la télé lit peut-être encore à travers l'iPhone, qui continue de la servir un moment.
     private(set) var enSursis = false
     @ObservationIgnored private var sursis: Task<Void, Never>?
@@ -90,6 +92,15 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         sursis?.cancel(); sursis = nil; perdu = nil
         if meme == nil, enSursis { relais.arreter(); veilleuse.eteindre() }
         enSursis = false
+        // Tout de suite : une seconde coupure juste après doit retrouver ce que la télé jouait.
+        if media == nil, let p = meme {
+            media = p.media; plan = p.plan; rang = p.rang; duree = p.duree; aLu = true; etat = p.pause ? .pause : .chargement
+            // La télé a continué sans nous, au plus tard jusqu'à ce qu'elle cesse de se servir.
+            position = p.media.enDirect || p.pause ? p.position : min(p.position + max(0, servi.timeIntervalSince(p.quand)), p.duree ?? .infinity)
+            let e = plan.indices.contains(rang) ? plan[rang] : nil
+            parIPhone = e?.parIPhone == true; fichier = e?.url.isFileURL == true
+            veilleuse.allumer(); suivre()
+        }
         Task { [weak self] in
             for tour in 0..<3 {
                 try? await Task.sleep(for: .seconds(2))
@@ -97,17 +108,12 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
                 let s = self.client?.mediaStatus, e = s?.playerState ?? .unknown
                 // Sans réponse, on redemande ; au troisième silence, c'est que la télé n'a plus rien à lire.
                 if e == .unknown, tour < 2 { self.client?.requestStatus(); continue }
-                if self.media == nil || self.media?.id == "tele", let p = meme {
-                    self.media = p.media; self.plan = p.plan; self.rang = p.rang; self.position = max(self.position, p.position); self.aLu = true
-                    self.parIPhone = p.plan.indices.contains(p.rang) && p.plan[p.rang].parIPhone; self.fichier = p.plan.indices.contains(p.rang) && p.plan[p.rang].url.isFileURL
-                    self.veilleuse.allumer(); self.suivre()
-                }
                 guard e == .idle || e == .unknown, let m = self.media, !m.flux.isEmpty else {
                     if self.media == nil { self.relais.arreter(); self.veilleuse.eteindre() }
                     return
                 }
                 guard self.aLu, self.etat != .fini else { return }
-                if s?.idleReason == .finished { self.etat = .fini; self.veilleuse.eteindre() }
+                if s?.idleReason == .finished || self.duree.map({ self.position > $0 - 30 }) == true { self.noterPosition(fin: true); self.etat = .fini; self.veilleuse.eteindre() }
                 else if meme?.pause == true { self.etat = .pause }
                 else { self.relancer() }
                 return
@@ -120,7 +126,8 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         if enSursis, media == nil { return }
         noterPosition()
         let a = appareilId
-        perdu = coupure && aLu && etat != .fini ? media.flatMap { $0.flux.isEmpty ? nil : ($0, $0.enDirect ? 0 : position, plan, rang, etat == .pause, a) } : nil
+        perdu = coupure && aLu && etat != .fini ? media.flatMap { $0.flux.isEmpty ? nil : ($0, $0.enDirect ? 0 : position, plan, rang, etat == .pause, a, .now, duree) } : nil
+        servi = .now
         debit = nil
         connecte = false; media = nil; plan = []; etat = .repos; telecommande = false; pistes = []; textes = []
         for t in [garde, envoi, horloge] { t?.cancel() }
@@ -134,7 +141,8 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
                 guard let self, !Task.isCancelled else { return }
                 self.veilleuse.verifier()
                 let n = self.relais.avance
-                calme = n > vu ? 0 : calme + 1; vu = n
+                if n > vu { self.servi = .now; calme = 0 } else { calme += 1 }
+                vu = n
             }
             _ = self?.lacher()
         }
