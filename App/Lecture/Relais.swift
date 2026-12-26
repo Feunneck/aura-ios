@@ -122,6 +122,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var recus = 0
     /// Octets arrivés du fournisseur depuis le début de la diffusion.
     var avance: Int { file.sync { recus } }
+    /// Vrai si l'iPhone a de l'avance que la télé n'a pas encore prise : c'est alors le Wi-Fi entre les deux qui traîne.
+    var enAvance: Bool { file.sync { !fichiers.isEmpty || clients.values.contains { $0.enAttente > 2_000_000 } } }
     /// Une nouvelle tentative ne doit pas trouver la précédente encore branchée au fournisseur.
     func couper() { file.async { for (_, c) in self.clients { c.vivant = false; c.tache?.cancel(); c.lien.cancel() }; self.clients = [:]; for c in self.fichiers.values { c.cancel() }; self.fichiers = [:] } }
     /// Un film téléchargé, lu par petits morceaux au rythme de la télé.
@@ -182,12 +184,12 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
     private func envoyer(_ k: Client, _ d: Data) {
         k.enAttente += d.count
-        // La télé lit moins vite que le serveur n'envoie : on freine au-delà de 4 Mo pour ne pas remplir la mémoire.
-        if k.enAttente > 4_000_000, !k.suspendue { k.suspendue = true; k.tache?.suspend() }
+        // La télé lit moins vite que le serveur n'envoie : on freine au-delà de 24 Mo pour ne pas remplir la mémoire. Cette avance absorbe les trous du réseau.
+        if k.enAttente > 24_000_000, !k.suspendue { k.suspendue = true; k.tache?.suspend() }
         k.lien.send(content: d, completion: .contentProcessed { [weak k] _ in
             guard let k else { return }
             k.enAttente -= d.count
-            if k.suspendue, k.enAttente < 1_000_000 { k.suspendue = false; k.tache?.resume() }
+            if k.suspendue, k.enAttente < 12_000_000 { k.suspendue = false; k.tache?.resume() }
         })
     }
     func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive d: Data) {

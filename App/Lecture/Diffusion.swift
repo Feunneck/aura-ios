@@ -22,6 +22,10 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     private(set) var textes: [Piste] = []
     private(set) var actives: Set<Int> = []
     var telecommande = false
+    /// Pendant un chargement : ce qui traîne, et à quelle vitesse.
+    private(set) var debit: String?
+    /// Ce que la télé jouait quand la liaison est tombée : elle reprendra là.
+    @ObservationIgnored private var perdu: (media: Media, position: Double, quand: Date)?
 
     @ObservationIgnored var surConnexion: (() -> Void)?
     /// Libère l'abonnement (téléchargement en cours) ; vrai si une connexion vient d'être coupée.
@@ -68,16 +72,27 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         connecte = true; appareil = s.device.friendlyName ?? "la télé"; volume = s.currentDeviceVolume
         s.remoteMediaClient?.add(self)
         surConnexion?()
+        // La télé est revenue à son écran d'accueil pendant la coupure : on relance au même endroit.
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2.5))
+            guard let self, self.connecte, self.client?.mediaStatus.map({ $0.playerState == .idle || $0.playerState == .unknown }) ?? true else { return }
+            if let m = self.media { if !m.flux.isEmpty, self.aLu, self.etat != .fini { self.relancer() } }
+            else if let p = self.perdu, p.quand.timeIntervalSinceNow > -900 { self.envoyer(p.media, a: p.position) }
+            self.perdu = nil
+        }
     }
-    private func fermee() {
+    private func relancer() { depart = media?.enDirect == true ? 0 : position; rang = 0; essayer() }
+    private func fermee(coupure: Bool = false) {
         noterPosition()
+        perdu = coupure && aLu && etat != .fini ? media.flatMap { $0.flux.isEmpty ? nil : ($0, $0.enDirect ? 0 : position, .now) } : nil
+        debit = nil
         connecte = false; media = nil; plan = []; etat = .repos; telecommande = false; pistes = []; textes = []
         for t in [garde, envoi, horloge] { t?.cancel() }
         relais.arreter(); veilleuse.eteindre()
     }
     nonisolated func sessionManager(_ g: GCKSessionManager, didStart s: GCKCastSession) { MainActor.assumeIsolated { ouverte(s) } }
     nonisolated func sessionManager(_ g: GCKSessionManager, didResumeCastSession s: GCKCastSession) { MainActor.assumeIsolated { ouverte(s) } }
-    nonisolated func sessionManager(_ g: GCKSessionManager, didEnd s: GCKCastSession, withError e: Error?) { MainActor.assumeIsolated { fermee() } }
+    nonisolated func sessionManager(_ g: GCKSessionManager, didEnd s: GCKCastSession, withError e: Error?) { let c = e != nil; MainActor.assumeIsolated { fermee(coupure: c) } }
     nonisolated func sessionManager(_ g: GCKSessionManager, didFailToStart s: GCKCastSession, withError e: Error) { MainActor.assumeIsolated { fermee() } }
     nonisolated func sessionManager(_ g: GCKSessionManager, session s: GCKSession, didReceiveDeviceVolume v: Float, muted m: Bool) { MainActor.assumeIsolated { volume = v } }
     func deconnecter() { GCKCastContext.sharedInstance().sessionManager.endSessionAndStopCasting(true) }
@@ -191,9 +206,15 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     private func suivre() {
         horloge?.cancel()
         horloge = Task { [weak self] in
+            var recus = 0, lent = 0
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, !Task.isCancelled else { return }
+                let n = self.parIPhone && self.etat == .chargement ? self.relais.avance : 0
+                lent = self.etat == .chargement ? lent + 1 : 0
+                let d = lent < 5 || !self.parIPhone ? nil : (self.relais.enAvance ? "Le Wi-Fi vers la télé est lent" : "Internet ou le serveur est lent") + (n >= recus ? " : \(ByteCountFormatter.string(fromByteCount: Int64(n - recus), countStyle: .file))/s" : "")
+                recus = n
+                if d != self.debit { self.debit = d }
                 guard self.etat == .lecture, let c = self.client else { continue }
                 let p = c.approximateStreamPosition()
                 if p.isFinite { self.position = p }

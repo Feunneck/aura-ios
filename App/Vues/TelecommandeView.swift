@@ -106,6 +106,7 @@ struct TelecommandeView: View {
                 if m.suivant != nil { Button { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m) } label: { Label("Épisode suivant", systemImage: "forward.end.fill").frame(minHeight: 44) } }
                 Button(role: .destructive) { diffusion.deconnecter() } label: { Label("Arrêter", systemImage: "stop.fill").frame(minHeight: 44) }.tint(Color.direct)
             }.font(.subheadline.weight(.semibold))
+            if let d = diffusion.debit { Text(d).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.orange) }
             if diffusion.parIPhone { Text(diffusion.fichier ? "La télé lit le film téléchargé sur ton iPhone : garde Aura ouverte et reste sur le même Wi-Fi." : "La vidéo passe par ton iPhone : garde Aura ouverte et reste sur le même Wi-Fi.").font(.caption).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center) }
         }
     }
