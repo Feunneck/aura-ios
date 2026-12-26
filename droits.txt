@@ -1,0 +1,6 @@
+Executable=/Users/runner/work/aura-ios/aura-ios/Payload/Aura.app/PlugIns/AuraWidgets.appex/AuraWidgets
+[Dict]
+	[Key] com.apple.security.application-groups
+	[Value]
+		[Array]
+			[String] group.io.aura.lecteur

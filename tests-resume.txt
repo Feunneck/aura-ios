@@ -1,0 +1,75 @@
+2587:	 Executed 28 tests, with 0 failures (0 unexpected) in 64.604 (64.627) seconds
+2653:	 Executed 31 tests, with 0 failures (0 unexpected) in 1.430 (1.636) seconds
+2655:	 Executed 59 tests, with 0 failures (0 unexpected) in 66.034 (66.589) seconds
+2657:	 Executed 59 tests, with 0 failures (0 unexpected) in 66.034 (66.591) seconds
+3535:	 Executed 8 tests, with 0 failures (0 unexpected) in 687.735 (687.742) seconds
+3537:	 Executed 8 tests, with 0 failures (0 unexpected) in 687.735 (687.743) seconds
+3539:	 Executed 8 tests, with 0 failures (0 unexpected) in 687.735 (687.745) seconds
+3547:** TEST SUCCEEDED **
+2363:Test Case '-[AuraTests.AuraTests testAutreFournisseur]' passed (0.123 seconds).
+2365:Test Case '-[AuraTests.AuraTests testBornes]' passed (0.002 seconds).
+2371:Test Case '-[AuraTests.AuraTests testChargerGrille]' passed (0.366 seconds).
+2373:Test Case '-[AuraTests.AuraTests testDeconnexionEnLecture]' passed (0.023 seconds).
+2480:Test Case '-[AuraTests.AuraTests testDemarrageDuDirect]' passed (19.799 seconds).
+2502:Test Case '-[AuraTests.AuraTests testDemarrageVLC]' passed (4.669 seconds).
+2504:Test Case '-[AuraTests.AuraTests testEchange]' passed (0.051 seconds).
+2506:Test Case '-[AuraTests.AuraTests testEmpreinte]' passed (0.005 seconds).
+2509:Test Case '-[AuraTests.AuraTests testEnregistreur]' passed (0.146 seconds).
+2511:Test Case '-[AuraTests.AuraTests testMagasin]' passed (0.062 seconds).
+2532:Test Case '-[AuraTests.AuraTests testMkvEnMorceaux]' passed (5.720 seconds).
+2534:Test Case '-[AuraTests.AuraTests testOuvertureRapide]' passed (1.184 seconds).
+2536:Test Case '-[AuraTests.AuraTests testPlage]' passed (0.001 seconds).
+2538:Test Case '-[AuraTests.AuraTests testRangees]' passed (0.002 seconds).
+2544:Test Case '-[AuraTests.AuraTests testRelais]' passed (2.543 seconds).
+2541:Test Case '-[AuraTests.AuraTests testRelaisFichier]' passed (0.518 seconds).
+2546:Test Case '-[AuraTests.AuraTests testRogner]' passed (0.014 seconds).
+2548:Test Case '-[AuraTests.AuraTests testRythme]' passed (0.008 seconds).
+2550:Test Case '-[AuraTests.AuraTests testSansImages]' passed (0.002 seconds).
+2554:Test Case '-[AuraTests.AuraTests testSauvegarde]' passed (0.035 seconds).
+2552:Test Case '-[AuraTests.AuraTests testSauvegardeScellee]' passed (0.959 seconds).
+2556:Test Case '-[AuraTests.AuraTests testSilence]' passed (0.002 seconds).
+2560:Test Case '-[AuraTests.AuraTests testSonDolbyPourLaTele]' passed (2.756 seconds).
+2562:Test Case '-[AuraTests.AuraTests testTaillesAffiches]' passed (0.004 seconds).
+2581:Test Case '-[AuraTests.AuraTests testTelechargement]' passed (0.834 seconds).
+2579:Test Case '-[AuraTests.AuraTests testTelechargementsQuiChangentDeMain]' passed (24.736 seconds).
+2583:Test Case '-[AuraTests.AuraTests testVus]' passed (0.022 seconds).
+2585:Test Case '-[AuraTests.AuraTests testWidgets]' passed (0.017 seconds).
+2590:Test Case '-[AuraTests.ModeleTests testAdresses]' passed (0.005 seconds).
+2592:Test Case '-[AuraTests.ModeleTests testChainesTolerantes]' passed (0.010 seconds).
+2594:Test Case '-[AuraTests.ModeleTests testCompteEtPersonnes]' passed (0.043 seconds).
+2596:Test Case '-[AuraTests.ModeleTests testDatesXmltv]' passed (0.001 seconds).
+2598:Test Case '-[AuraTests.ModeleTests testDiffere]' passed (0.005 seconds).
+2600:Test Case '-[AuraTests.ModeleTests testEchangeAuraTV]' passed (0.003 seconds).
+2602:Test Case '-[AuraTests.ModeleTests testFiches]' passed (0.003 seconds).
+2604:Test Case '-[AuraTests.ModeleTests testFilmsEtSeries]' passed (0.008 seconds).
+2606:Test Case '-[AuraTests.ModeleTests testFiltres]' passed (0.002 seconds).
+2608:Test Case '-[AuraTests.ModeleTests testGenerique]' passed (0.002 seconds).
+2610:Test Case '-[AuraTests.ModeleTests testGuide]' passed (0.002 seconds).
+2612:Test Case '-[AuraTests.ModeleTests testGuideLocal]' passed (0.018 seconds).
+2614:Test Case '-[AuraTests.ModeleTests testInfos]' passed (0.001 seconds).
+2616:Test Case '-[AuraTests.ModeleTests testLibelles]' passed (0.005 seconds).
+2618:Test Case '-[AuraTests.ModeleTests testManifeste]' passed (0.224 seconds).
+2620:Test Case '-[AuraTests.ModeleTests testNoms]' passed (0.002 seconds).
+2622:Test Case '-[AuraTests.ModeleTests testOpenSubtitles]' passed (0.002 seconds).
+2624:Test Case '-[AuraTests.ModeleTests testPlanTele]' passed (0.001 seconds).
+2626:Test Case '-[AuraTests.ModeleTests testQualiteAutomatique]' passed (0.001 seconds).
+2628:Test Case '-[AuraTests.ModeleTests testRecherche]' passed (0.005 seconds).
+2630:Test Case '-[AuraTests.ModeleTests testRegroupement]' passed (0.012 seconds).
+2632:Test Case '-[AuraTests.ModeleTests testReplaySurUneSeuleQualite]' passed (0.001 seconds).
+2634:Test Case '-[AuraTests.ModeleTests testSaisieDuCompte]' passed (0.002 seconds).
+2636:Test Case '-[AuraTests.ModeleTests testSoiree]' passed (0.014 seconds).
+2638:Test Case '-[AuraTests.ModeleTests testSport]' passed (0.009 seconds).
+2640:Test Case '-[AuraTests.ModeleTests testSrt]' passed (0.001 seconds).
+2642:Test Case '-[AuraTests.ModeleTests testTmdb]' passed (0.191 seconds).
+2644:Test Case '-[AuraTests.ModeleTests testTri]' passed (0.001 seconds).
+2646:Test Case '-[AuraTests.ModeleTests testVersions]' passed (0.002 seconds).
+2648:Test Case '-[AuraTests.ModeleTests testVitrine]' passed (0.006 seconds).
+2651:Test Case '-[AuraTests.ModeleTests testVolume]' passed (0.849 seconds).
+2678:Test Case '-[AuraUITests.ParcoursTests test1Connexion]' passed (15.124 seconds).
+2926:Test Case '-[AuraUITests.ParcoursTests test2Direct]' passed (277.254 seconds).
+3118:Test Case '-[AuraUITests.ParcoursTests test3Films]' passed (103.446 seconds).
+3366:Test Case '-[AuraUITests.ParcoursTests test4Series]' passed (141.469 seconds).
+3433:Test Case '-[AuraUITests.ParcoursTests test5VLC]' passed (51.397 seconds).
+3466:Test Case '-[AuraUITests.ParcoursTests test6Tele]' passed (31.641 seconds).
+3510:Test Case '-[AuraUITests.ParcoursTests test7Noir]' passed (52.753 seconds).
+3533:Test Case '-[AuraUITests.ParcoursTests test8HorsLigne]' passed (14.651 seconds).

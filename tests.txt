@@ -1,0 +1,976 @@
+[connection] nw_protocol_socket_reset_linger [C134:1] setsockopt SO_LINGER failed [22: Invalid argument]
+CHANGE allerRetour : fini  bascule à 16190, 2.4123690128326416 s
+2026-12-26 16:25:17.491560+0000 Aura[14891:52947] [connection] nw_socket_handle_socket_event [C138:1] Socket SO_ERROR [54: Connection reset by peer]
+2026-12-26 16:25:17.491888+0000 Aura[14891:52947] [connection] nw_protocol_socket_reset_linger [C138:1] setsockopt SO_LINGER failed [22: Invalid argument]
+CHANGE lecture : fini  bascule à 16190, 1.3475180864334106 s
+Test Case '-[AuraTests.AuraTests testTelechargementsQuiChangentDeMain]' passed (24.736 seconds).
+Test Case '-[AuraTests.AuraTests testTelechargement]' started.
+Test Case '-[AuraTests.AuraTests testTelechargement]' passed (0.834 seconds).
+Test Case '-[AuraTests.AuraTests testVus]' started.
+Test Case '-[AuraTests.AuraTests testVus]' passed (0.022 seconds).
+Test Case '-[AuraTests.AuraTests testWidgets]' started.
+Test Case '-[AuraTests.AuraTests testWidgets]' passed (0.017 seconds).
+Test Suite 'AuraTests' passed at 2026-12-26 16:25:20.313.
+	 Executed 28 tests, with 0 failures (0 unexpected) in 64.604 (64.627) seconds
+Test Suite 'ModeleTests' started at 2026-12-26 16:25:20.316.
+Test Case '-[AuraTests.ModeleTests testAdresses]' started.
+Test Case '-[AuraTests.ModeleTests testAdresses]' passed (0.005 seconds).
+Test Case '-[AuraTests.ModeleTests testChainesTolerantes]' started.
+Test Case '-[AuraTests.ModeleTests testChainesTolerantes]' passed (0.010 seconds).
+Test Case '-[AuraTests.ModeleTests testCompteEtPersonnes]' started.
+Test Case '-[AuraTests.ModeleTests testCompteEtPersonnes]' passed (0.043 seconds).
+Test Case '-[AuraTests.ModeleTests testDatesXmltv]' started.
+Test Case '-[AuraTests.ModeleTests testDatesXmltv]' passed (0.001 seconds).
+Test Case '-[AuraTests.ModeleTests testDiffere]' started.
+Test Case '-[AuraTests.ModeleTests testDiffere]' passed (0.005 seconds).
+Test Case '-[AuraTests.ModeleTests testEchangeAuraTV]' started.
+Test Case '-[AuraTests.ModeleTests testEchangeAuraTV]' passed (0.003 seconds).
+Test Case '-[AuraTests.ModeleTests testFiches]' started.
+Test Case '-[AuraTests.ModeleTests testFiches]' passed (0.003 seconds).
+Test Case '-[AuraTests.ModeleTests testFilmsEtSeries]' started.
+Test Case '-[AuraTests.ModeleTests testFilmsEtSeries]' passed (0.008 seconds).
+Test Case '-[AuraTests.ModeleTests testFiltres]' started.
+Test Case '-[AuraTests.ModeleTests testFiltres]' passed (0.002 seconds).
+Test Case '-[AuraTests.ModeleTests testGenerique]' started.
+Test Case '-[AuraTests.ModeleTests testGenerique]' passed (0.002 seconds).
+Test Case '-[AuraTests.ModeleTests testGuide]' started.
+Test Case '-[AuraTests.ModeleTests testGuide]' passed (0.002 seconds).
+Test Case '-[AuraTests.ModeleTests testGuideLocal]' started.
+Test Case '-[AuraTests.ModeleTests testGuideLocal]' passed (0.018 seconds).
+Test Case '-[AuraTests.ModeleTests testInfos]' started.
+Test Case '-[AuraTests.ModeleTests testInfos]' passed (0.001 seconds).
+Test Case '-[AuraTests.ModeleTests testLibelles]' started.
+Test Case '-[AuraTests.ModeleTests testLibelles]' passed (0.005 seconds).
+Test Case '-[AuraTests.ModeleTests testManifeste]' started.
+Test Case '-[AuraTests.ModeleTests testManifeste]' passed (0.224 seconds).
+Test Case '-[AuraTests.ModeleTests testNoms]' started.
+Test Case '-[AuraTests.ModeleTests testNoms]' passed (0.002 seconds).
+Test Case '-[AuraTests.ModeleTests testOpenSubtitles]' started.
+Test Case '-[AuraTests.ModeleTests testOpenSubtitles]' passed (0.002 seconds).
+Test Case '-[AuraTests.ModeleTests testPlanTele]' started.
+Test Case '-[AuraTests.ModeleTests testPlanTele]' passed (0.001 seconds).
+Test Case '-[AuraTests.ModeleTests testQualiteAutomatique]' started.
+Test Case '-[AuraTests.ModeleTests testQualiteAutomatique]' passed (0.001 seconds).
+Test Case '-[AuraTests.ModeleTests testRecherche]' started.
+Test Case '-[AuraTests.ModeleTests testRecherche]' passed (0.005 seconds).
+Test Case '-[AuraTests.ModeleTests testRegroupement]' started.
+Test Case '-[AuraTests.ModeleTests testRegroupement]' passed (0.012 seconds).
+Test Case '-[AuraTests.ModeleTests testReplaySurUneSeuleQualite]' started.
+Test Case '-[AuraTests.ModeleTests testReplaySurUneSeuleQualite]' passed (0.001 seconds).
+Test Case '-[AuraTests.ModeleTests testSaisieDuCompte]' started.
+Test Case '-[AuraTests.ModeleTests testSaisieDuCompte]' passed (0.002 seconds).
+Test Case '-[AuraTests.ModeleTests testSoiree]' started.
+Test Case '-[AuraTests.ModeleTests testSoiree]' passed (0.014 seconds).
+Test Case '-[AuraTests.ModeleTests testSport]' started.
+Test Case '-[AuraTests.ModeleTests testSport]' passed (0.009 seconds).
+Test Case '-[AuraTests.ModeleTests testSrt]' started.
+Test Case '-[AuraTests.ModeleTests testSrt]' passed (0.001 seconds).
+Test Case '-[AuraTests.ModeleTests testTmdb]' started.
+Test Case '-[AuraTests.ModeleTests testTmdb]' passed (0.191 seconds).
+Test Case '-[AuraTests.ModeleTests testTri]' started.
+Test Case '-[AuraTests.ModeleTests testTri]' passed (0.001 seconds).
+Test Case '-[AuraTests.ModeleTests testVersions]' started.
+Test Case '-[AuraTests.ModeleTests testVersions]' passed (0.002 seconds).
+Test Case '-[AuraTests.ModeleTests testVitrine]' started.
+Test Case '-[AuraTests.ModeleTests testVitrine]' passed (0.006 seconds).
+Test Case '-[AuraTests.ModeleTests testVolume]' started.
+Volume : préparation 0.5797829627990723 s, recherche 0.1686650514602661 s
+Test Case '-[AuraTests.ModeleTests testVolume]' passed (0.849 seconds).
+Test Suite 'ModeleTests' passed at 2026-12-26 16:25:21.952.
+	 Executed 31 tests, with 0 failures (0 unexpected) in 1.430 (1.636) seconds
+Test Suite 'AuraTests.xctest' passed at 2026-12-26 16:25:22.274.
+	 Executed 59 tests, with 0 failures (0 unexpected) in 66.034 (66.589) seconds
+Test Suite 'All tests' passed at 2026-12-26 16:25:22.274.
+	 Executed 59 tests, with 0 failures (0 unexpected) in 66.034 (66.591) seconds
+2026-12-26 16:25:31.609552+0000 AuraUITests-Runner[17925:54472] [Default] Running tests...
+objc[17925]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x109bd4310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x108ee4398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =      nans Interface orientation changed to Portrait
+Test Suite 'All tests' started at 2026-12-26 16:25:41.106.
+Test Suite 'AuraUITests.xctest' started at 2026-12-26 16:25:41.107.
+Test Suite 'ParcoursTests' started at 2026-12-26 16:25:41.108.
+Test Case '-[AuraUITests.ParcoursTests test1Connexion]' started.
+    t =     0.00s Start Test at 2026-12-26 16:25:41.109
+    t =     1.40s Set Up
+    t =     1.41s Open io.aura.lecteur
+    t =     1.41s     Launch io.aura.lecteur
+2026-12-26 16:25:46.656 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:25:46.664 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     9.03s         Setting up automation session
+    t =    10.14s         Wait for io.aura.lecteur to idle
+    t =    12.05s Waiting 40.0s for "connexion" Button to exist
+    t =    13.10s     Checking `Expect predicate `existsNoRetry == 1` for object "connexion" Button`
+    t =    13.10s         Checking existence of `"connexion" Button`
+    t =    13.26s Find the "connexion" Button
+    t =    13.61s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test1Connexion]' passed (15.124 seconds).
+Test Case '-[AuraUITests.ParcoursTests test2Direct]' started.
+    t =     0.00s Start Test at 2026-12-26 16:25:56.235
+    t =     0.04s Set Up
+    t =     0.05s Open io.aura.lecteur
+    t =     0.05s     Launch io.aura.lecteur
+    t =     0.05s         Terminate io.aura.lecteur:18338
+2026-12-26 16:25:57.347 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:25:57.347 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.44s         Setting up automation session
+    t =     4.66s         Wait for io.aura.lecteur to idle
+    t =     6.29s Waiting 40.0s for "une-film-100" Button to exist
+    t =     7.37s     Checking `Expect predicate `existsNoRetry == 1` for object "une-film-100" Button`
+    t =     7.37s         Checking existence of `"une-film-100" Button`
+    t =    12.19s Swipe up Target Application 'io.aura.lecteur'
+    t =    12.19s     Wait for io.aura.lecteur to idle
+    t =    12.20s     Find the Target Application 'io.aura.lecteur'
+    t =    12.33s     Check for interrupting elements affecting "Aura" Application
+    t =    12.56s     Synthesize event
+    t =    13.13s     Wait for io.aura.lecteur to idle
+    t =    16.78s Checking existence of `"Direct" Button`
+    t =    16.89s Tap "Direct" Button
+    t =    16.89s     Wait for io.aura.lecteur to idle
+    t =    16.90s     Find the "Direct" Button
+    t =    16.97s     Check for interrupting elements affecting "tv.fill" Button
+    t =    17.17s     Synthesize event
+    t =    17.50s     Wait for io.aura.lecteur to idle
+    t =    22.34s Tap "chaine-9002" Button
+    t =    22.34s     Wait for io.aura.lecteur to idle
+    t =    22.35s     Find the "chaine-9002" Button
+    t =    23.47s     Check for interrupting elements affecting "chaine-9002" Button
+    t =    23.84s     Synthesize event
+    t =    24.35s     Wait for io.aura.lecteur to idle
+    t =    25.69s Waiting 10.0s for "fermer" Button to exist
+    t =    26.78s     Checking `Expect predicate `existsNoRetry == 1` for object "fermer" Button`
+    t =    26.79s         Checking existence of `"fermer" Button`
+    t =    43.61s Find the "lecture-pause" Button
+    t =    43.88s Find the "lecture-pause" Button
+    t =    44.12s Find the "lecture-pause" Button
+    t =    44.38s Find the "lecture-pause" Button
+    t =    44.60s Find the "lecture-pause" Button
+    t =    44.79s Find the "lecture-pause" Button
+    t =    45.01s Find the "lecture-pause" Button
+    t =    45.24s Find the "lecture-pause" Button
+    t =    45.50s Find the "lecture-pause" Button
+    t =    45.76s Find the "lecture-pause" Button
+    t =    45.99s Find the "lecture-pause" Button
+    t =    46.27s Find the "lecture-pause" Button
+    t =    46.54s Find the "lecture-pause" Button
+    t =    46.79s Find the "lecture-pause" Button
+    t =    47.01s Find the "lecture-pause" Button
+    t =    47.22s Find the "lecture-pause" Button
+    t =    47.43s Find the "lecture-pause" Button
+    t =    47.63s Find the "lecture-pause" Button
+    t =    47.86s Find the "lecture-pause" Button
+    t =    48.17s Find the "lecture-pause" Button
+    t =    48.45s Find the "lecture-pause" Button
+    t =    48.69s Find the "lecture-pause" Button
+    t =    48.88s Find the "lecture-pause" Button
+    t =    49.15s Find the "lecture-pause" Button
+    t =    49.49s Find the "lecture-pause" Button
+    t =    52.37s Find the "lecture-pause" Button
+    t =    52.79s Checking existence of `"qualite" Button`
+    t =    53.02s Checking existence of `"qualite" Button`
+    t =    53.60s Checking existence of `"qualite" Button`
+    t =    53.90s Tap "qualite" Button
+    t =    53.90s     Wait for io.aura.lecteur to idle
+    t =    53.91s     Find the "qualite" Button
+    t =    54.08s     Check for interrupting elements affecting "qualite" Button
+    t =    54.36s     Synthesize event
+    t =    54.73s     Wait for io.aura.lecteur to idle
+    t =    57.07s Tap Button (First Match)
+    t =    57.07s     Wait for io.aura.lecteur to idle
+    t =    57.09s     Find the Button (First Match)
+    t =    61.92s     Check for interrupting elements affecting "HD" Button
+    t =    62.78s     Synthesize event
+    t =    63.22s     Wait for io.aura.lecteur to idle
+    t =    73.83s Find the "lecture-pause" Button
+    t =    74.10s Tap "lecture-pause" Button
+    t =    74.10s     Wait for io.aura.lecteur to idle
+    t =    74.11s     Find the "lecture-pause" Button
+    t =    74.35s     Check for interrupting elements affecting "lecture-pause" Button
+    t =    74.54s     Synthesize event
+    t =    74.88s     Wait for io.aura.lecteur to idle
+    t =    82.40s Tap "lecture-pause" Button
+    t =    82.40s     Wait for io.aura.lecteur to idle
+    t =    82.41s     Find the "lecture-pause" Button
+    t =    83.68s     Check for interrupting elements affecting "lecture-pause" Button
+    t =    88.98s     Synthesize event
+    t =    89.55s     Wait for io.aura.lecteur to idle
+    t =    99.08s Checking existence of `"revenir" Button`
+    t =    99.75s Find the "lecture-pause" Button
+    t =   100.35s Checking existence of `"revenir" Button`
+    t =   100.89s Checking existence of `"revenir" Button`
+    t =   101.52s Checking existence of `"revenir" Button`
+    t =   101.84s Tap "revenir" Button
+    t =   101.84s     Wait for io.aura.lecteur to idle
+    t =   101.84s     Find the "revenir" Button
+    t =   102.26s     Check for interrupting elements affecting "revenir" Button
+    t =   102.73s     Synthesize event
+    t =   103.14s     Wait for io.aura.lecteur to idle
+    t =   111.21s Checking existence of `"revenir" Button`
+    t =   111.73s Checking existence of `"Plein écran" Button`
+    t =   111.90s Checking existence of `"Plein écran" Button`
+    t =   112.10s Checking existence of `"Plein écran" Button`
+    t =   112.36s Tap "Plein écran" Button
+    t =   112.36s     Wait for io.aura.lecteur to idle
+    t =   112.37s     Find the "Plein écran" Button
+    t =   112.60s     Check for interrupting elements affecting "arrow.up.left.and.arrow.down.right" Button
+    t =   128.94s     Synthesize event
+    t =   129.29s     Wait for io.aura.lecteur to idle
+    t =   131.31s Interface orientation changed to Landscape Right
+    t =   131.69s Checking existence of `"liste-chaines" Button`
+    t =   132.10s Checking existence of `"liste-chaines" Button`
+    t =   132.33s Checking existence of `"liste-chaines" Button`
+    t =   132.50s Tap "liste-chaines" Button
+    t =   132.50s     Wait for io.aura.lecteur to idle
+    t =   132.51s     Find the "liste-chaines" Button
+    t =   132.74s     Check for interrupting elements affecting "liste-chaines" Button
+    t =   132.87s     Synthesize event
+    t =   133.18s     Wait for io.aura.lecteur to idle
+    t =   135.64s Tap "Fermer la liste" Button
+    t =   135.64s     Wait for io.aura.lecteur to idle
+    t =   135.65s     Find the "Fermer la liste" Button
+    t =   136.05s     Check for interrupting elements affecting "xmark" Button
+    t =   136.35s     Synthesize event
+    t =   136.73s     Wait for io.aura.lecteur to idle
+    t =   137.75s Tap "fermer" Button
+    t =   137.75s     Wait for io.aura.lecteur to idle
+    t =   137.76s     Find the "fermer" Button
+    t =   138.15s     Check for interrupting elements affecting "fermer" Button
+    t =   138.49s     Synthesize event
+    t =   138.89s     Wait for io.aura.lecteur to idle
+    t =   139.34s Waiting 8.0s for "mini-pause" Button to exist
+    t =   139.50s     Interface orientation changed to Portrait
+    t =   140.40s     Checking `Expect predicate `existsNoRetry == 1` for object "mini-pause" Button`
+    t =   140.42s         Checking existence of `"mini-pause" Button`
+    t =   145.23s Find the "mini-pause" Button
+    t =   160.12s Checking existence of `"Films" Button`
+    t =   174.38s Tap "Films" Button
+    t =   174.38s     Wait for io.aura.lecteur to idle
+    t =   174.50s     Find the "Films" Button
+    t =   195.74s     Check for interrupting elements affecting "film.fill" Button
+    t =   203.65s     Synthesize event
+    t =   206.54s     Wait for io.aura.lecteur to idle
+    t =   211.81s Find the "mini-pause" Button
+    t =   214.27s Tap "mini-ouvrir" Button
+    t =   214.28s     Wait for io.aura.lecteur to idle
+    t =   214.31s     Find the "mini-ouvrir" Button
+    t =   216.67s     Check for interrupting elements affecting "mini-ouvrir" Button
+    t =   218.48s     Synthesize event
+    t =   219.46s     Wait for io.aura.lecteur to idle
+    t =   219.92s Waiting 8.0s for "fermer" Button to exist
+    t =   220.97s     Checking `Expect predicate `existsNoRetry == 1` for object "fermer" Button`
+    t =   220.98s         Checking existence of `"fermer" Button`
+    t =   224.51s Tap "fermer" Button
+    t =   224.51s     Wait for io.aura.lecteur to idle
+    t =   224.51s     Find the "fermer" Button
+    t =   225.17s     Check for interrupting elements affecting "fermer" Button
+    t =   225.60s     Synthesize event
+    t =   225.93s     Wait for io.aura.lecteur to idle
+    t =   226.36s Waiting 8.0s for "mini-fermer" Button to exist
+    t =   227.39s     Checking `Expect predicate `existsNoRetry == 1` for object "mini-fermer" Button`
+    t =   227.39s         Checking existence of `"mini-fermer" Button`
+    t =   228.73s Checking existence of `"Direct" Button`
+    t =   229.30s Tap "Direct" Button
+    t =   229.30s     Wait for io.aura.lecteur to idle
+    t =   229.41s     Find the "Direct" Button
+    t =   229.96s     Check for interrupting elements affecting "tv.fill" Button
+    t =   230.25s     Synthesize event
+    t =   230.71s     Wait for io.aura.lecteur to idle
+    t =   234.46s Tap "chaine-9002" Button
+    t =   234.46s     Wait for io.aura.lecteur to idle
+    t =   234.46s     Find the "chaine-9002" Button
+    t =   235.22s     Check for interrupting elements affecting "chaine-9002" Button
+    t =   235.36s     Synthesize event
+    t =   235.72s     Wait for io.aura.lecteur to idle
+    t =   236.20s Waiting 8.0s for "fermer" Button to exist
+    t =   237.24s     Checking `Expect predicate `existsNoRetry == 1` for object "fermer" Button`
+    t =   237.24s         Checking existence of `"fermer" Button`
+    t =   237.57s Find the "lecture-pause" Button
+    t =   237.87s Tap "fermer" Button
+    t =   237.87s     Wait for io.aura.lecteur to idle
+    t =   237.87s     Find the "fermer" Button
+    t =   238.05s     Check for interrupting elements affecting "fermer" Button
+    t =   238.21s     Synthesize event
+    t =   238.55s     Wait for io.aura.lecteur to idle
+    t =   238.93s Waiting 8.0s for "mini-ouvrir" Button to exist
+    t =   239.94s     Checking `Expect predicate `existsNoRetry == 1` for object "mini-ouvrir" Button`
+    t =   239.94s         Checking existence of `"mini-ouvrir" Button`
+    t =   241.04s Press "mini-ouvrir" Button[0.50, 0.30] for 0.1 seconds, then drag to "mini-ouvrir" Button[0.50, 0.30] -> (0.0, 75.0) with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =   241.04s     Wait for io.aura.lecteur to idle
+    t =   241.05s     Find the "mini-ouvrir" Button
+    t =   241.24s     Check for interrupting elements affecting "mini-ouvrir" Button
+    t =   241.36s     Synthesize event
+    t =   241.37s         Find the "mini-ouvrir" Button
+    t =   241.58s         Find the "mini-ouvrir" Button
+    t =   241.76s         Find the "mini-ouvrir" Button
+    t =   241.95s         Find the "mini-ouvrir" Button
+    t =   242.05s         Find the "mini-ouvrir" Button
+    t =   242.64s     Wait for io.aura.lecteur to idle
+    t =   244.67s Checking existence of `"mini-pause" Button`
+    t =   244.77s Checking existence of `"fermer" Button`
+    t =   244.85s Tap "Programme de Aurore 1" Button
+    t =   244.85s     Wait for io.aura.lecteur to idle
+    t =   244.86s     Find the "Programme de Aurore 1" Button
+    t =   245.10s     Check for interrupting elements affecting "info.circle" Button
+    t =   245.17s     Synthesize event
+    t =   245.49s     Wait for io.aura.lecteur to idle
+    t =   248.31s Tap "fermer-fiche" Button
+    t =   248.31s     Wait for io.aura.lecteur to idle
+    t =   248.31s     Find the "fermer-fiche" Button
+    t =   248.43s     Check for interrupting elements affecting "fermer-fiche" Button
+    t =   248.72s     Synthesize event
+    t =   249.02s     Wait for io.aura.lecteur to idle
+    t =   251.67s Checking existence of `"fermer-fiche" Button`
+    t =   254.57s Tap "vue-Guide" Button
+    t =   254.57s     Wait for io.aura.lecteur to idle
+    t =   254.57s     Find the "vue-Guide" Button
+    t =   255.24s     Check for interrupting elements affecting "vue-Guide" Button
+    t =   255.34s     Synthesize event
+    t =   255.85s     Wait for io.aura.lecteur to idle
+    t =   259.94s Find the "vue-Guide" Button
+    t =   260.86s Tap "toutes" Button
+    t =   260.86s     Wait for io.aura.lecteur to idle
+    t =   261.72s     Find the "toutes" Button
+    t =   262.37s     Check for interrupting elements affecting "toutes" Button
+    t =   262.75s     Synthesize event
+    t =   263.10s     Wait for io.aura.lecteur to idle
+    t =   265.65s Tap "Fermer" Button
+    t =   265.65s     Wait for io.aura.lecteur to idle
+    t =   265.66s     Find the "Fermer" Button
+    t =   265.74s     Check for interrupting elements affecting "Fermer" Button
+    t =   265.90s     Synthesize event
+    t =   266.21s     Wait for io.aura.lecteur to idle
+    t =   267.97s Tap "vue-Sport" Button
+    t =   267.97s     Wait for io.aura.lecteur to idle
+    t =   267.97s     Find the "vue-Sport" Button
+    t =   268.14s     Check for interrupting elements affecting "vue-Sport" Button
+    t =   268.24s     Synthesize event
+    t =   268.57s     Wait for io.aura.lecteur to idle
+    t =   272.84s Tap "match-d2" Button
+    t =   272.84s     Wait for io.aura.lecteur to idle
+    t =   272.86s     Find the "match-d2" Button
+    t =   273.16s     Check for interrupting elements affecting "match-d2" Button
+    t =   273.60s     Synthesize event
+    t =   273.99s     Wait for io.aura.lecteur to idle
+    t =   276.38s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test2Direct]' passed (277.254 seconds).
+Test Case '-[AuraUITests.ParcoursTests test3Films]' started.
+    t =     0.00s Start Test at 2026-12-26 16:30:33.492
+    t =     0.09s Set Up
+    t =     0.09s Open io.aura.lecteur
+    t =     0.09s     Launch io.aura.lecteur
+    t =     0.09s         Terminate io.aura.lecteur:18481
+2026-12-26 16:30:34.801 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:30:34.801 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.49s         Setting up automation session
+    t =     4.42s         Wait for io.aura.lecteur to idle
+    t =     5.90s Waiting 40.0s for "une-film-100" Button to exist
+    t =     6.98s     Checking `Expect predicate `existsNoRetry == 1` for object "une-film-100" Button`
+    t =     6.98s         Checking existence of `"une-film-100" Button`
+    t =     7.60s Checking existence of `"Films" Button`
+    t =     7.66s Tap "Films" Button
+    t =     7.66s     Wait for io.aura.lecteur to idle
+    t =     7.66s     Find the "Films" Button
+    t =     7.81s     Check for interrupting elements affecting "Films" Button
+    t =     7.95s     Synthesize event
+    t =     8.27s     Wait for io.aura.lecteur to idle
+    t =    13.20s Find the "Science-fiction" Button
+    t =    13.45s Find the Window (First Match)
+    t =    13.46s Swipe left "Aventure" Button
+    t =    13.47s     Wait for io.aura.lecteur to idle
+    t =    13.47s     Find the "Aventure" Button
+    t =    13.64s     Check for interrupting elements affecting "Aventure" Button
+    t =    13.72s     Synthesize event
+    t =    14.14s     Wait for io.aura.lecteur to idle
+    t =    15.85s Tap "Science-fiction" Button
+    t =    15.85s     Wait for io.aura.lecteur to idle
+    t =    15.85s     Find the "Science-fiction" Button
+    t =    16.07s     Check for interrupting elements affecting "Science-fiction" Button
+    t =    16.19s     Synthesize event
+    t =    16.49s     Wait for io.aura.lecteur to idle
+    t =    19.70s Find the "Science-fiction" Button
+    t =    20.73s Find the Window (First Match)
+    t =    20.75s Tap "trier" Button
+    t =    20.75s     Wait for io.aura.lecteur to idle
+    t =    20.75s     Find the "trier" Button
+    t =    20.84s     Check for interrupting elements affecting "trier" Button
+    t =    20.88s     Synthesize event
+    t =    21.18s     Wait for io.aura.lecteur to idle
+    t =    23.02s Tap "Notés 7 et plus" Button
+    t =    23.02s     Wait for io.aura.lecteur to idle
+    t =    23.03s     Find the "Notés 7 et plus" Button
+    t =    23.13s     Check for interrupting elements affecting "Notés 7 et plus" Button
+    t =    23.22s     Synthesize event
+    t =    23.51s     Wait for io.aura.lecteur to idle
+    t =    25.30s Tap Target Application 'io.aura.lecteur'[0.30, 0.70]
+    t =    25.30s     Wait for io.aura.lecteur to idle
+    t =    25.30s     Find the Target Application 'io.aura.lecteur'
+    t =    25.39s     Check for interrupting elements affecting "Aura" Application
+    t =    25.47s     Synthesize event
+    t =    25.48s         Find the Target Application 'io.aura.lecteur'
+    t =    25.54s         Find the Target Application 'io.aura.lecteur'
+    t =    25.61s         Find the Target Application 'io.aura.lecteur'
+    t =    25.99s     Wait for io.aura.lecteur to idle
+    t =    28.69s Checking existence of `"Tout afficher" Button`
+    t =    29.23s Swipe down Target Application 'io.aura.lecteur'
+    t =    29.23s     Wait for io.aura.lecteur to idle
+    t =    29.24s     Find the Target Application 'io.aura.lecteur'
+    t =    29.31s     Check for interrupting elements affecting "Aura" Application
+    t =    29.41s     Synthesize event
+    t =    29.86s     Wait for io.aura.lecteur to idle
+    t =    30.37s Tap "Aventure" Button
+    t =    30.37s     Wait for io.aura.lecteur to idle
+    t =    30.38s     Find the "Aventure" Button
+    t =    31.00s     Check for interrupting elements affecting "Aventure" Button
+    t =    31.13s     Synthesize event
+    t =    31.54s     Wait for io.aura.lecteur to idle
+    t =    32.55s Find the "À la une" Button
+    t =    32.77s Tap "Catalogue" Button
+    t =    32.77s     Wait for io.aura.lecteur to idle
+    t =    32.78s     Find the "Catalogue" Button
+    t =    33.19s     Check for interrupting elements affecting "Catalogue" Button
+    t =    33.27s     Synthesize event
+    t =    33.58s     Wait for io.aura.lecteur to idle
+    t =    34.61s Tap "À la une" Button
+    t =    34.61s     Wait for io.aura.lecteur to idle
+    t =    34.67s     Find the "À la une" Button
+    t =    35.37s     Check for interrupting elements affecting "À la une" Button
+    t =    35.46s     Synthesize event
+    t =    35.77s     Wait for io.aura.lecteur to idle
+    t =    37.80s Tap "film-101" Button
+    t =    37.80s     Wait for io.aura.lecteur to idle
+    t =    37.81s     Find the "film-101" Button
+    t =    38.23s     Check for interrupting elements affecting "film-101" Button
+    t =    38.34s     Synthesize event
+    t =    38.65s     Wait for io.aura.lecteur to idle
+    t =    39.78s Waiting 10.0s for "titre-fiche" StaticText to exist
+    t =    40.78s     Checking `Expect predicate `existsNoRetry == 1` for object "titre-fiche" StaticText`
+    t =    40.78s         Checking existence of `"titre-fiche" StaticText`
+    t =    43.31s Tap "vu" Button
+    t =    43.31s     Wait for io.aura.lecteur to idle
+    t =    43.32s     Find the "vu" Button
+    t =    44.38s     Check for interrupting elements affecting "vu" Button
+    t =    44.47s     Synthesize event
+    t =    44.80s     Wait for io.aura.lecteur to idle
+    t =    46.13s Checking existence of `"Revoir" Button`
+    t =    46.48s Tap "vu" Button
+    t =    46.48s     Wait for io.aura.lecteur to idle
+    t =    46.49s     Find the "vu" Button
+    t =    46.79s     Check for interrupting elements affecting "vu" Button
+    t =    46.90s     Synthesize event
+    t =    47.22s     Wait for io.aura.lecteur to idle
+    t =    48.23s Tap "lecture" Button
+    t =    48.23s     Wait for io.aura.lecteur to idle
+    t =    48.23s     Find the "lecture" Button
+    t =    48.37s     Check for interrupting elements affecting "lecture" Button
+    t =    48.47s     Synthesize event
+    t =    48.79s     Wait for io.aura.lecteur to idle
+    t =    49.31s Waiting 10.0s for "fermer" Button to exist
+    t =    50.31s     Checking `Expect predicate `existsNoRetry == 1` for object "fermer" Button`
+    t =    50.31s         Checking existence of `"fermer" Button`
+    t =    50.31s             Interface orientation changed to Landscape Right
+    t =    73.40s Find the Window (First Match)
+    t =    73.44s Find the Window (First Match)
+    t =    73.47s Find the "lecture-pause" Button
+    t =    73.76s Tap "Avancer de 10 secondes" Button
+    t =    73.77s     Wait for io.aura.lecteur to idle
+    t =    73.78s     Find the "Avancer de 10 secondes" Button
+    t =    74.10s     Check for interrupting elements affecting "goforward.10" Button
+    t =    74.32s     Synthesize event
+    t =    74.66s     Wait for io.aura.lecteur to idle
+    t =    74.68s Tap "Avancer de 10 secondes" Button
+    t =    74.68s     Wait for io.aura.lecteur to idle
+    t =    74.88s     Find the "Avancer de 10 secondes" Button
+    t =    75.15s     Check for interrupting elements affecting "Avancer de 10 secondes" Button
+    t =    75.43s     Synthesize event
+    t =    75.50s         Scroll element to visible
+    t =    75.51s         Find the "Avancer de 10 secondes" Button
+    t =    75.84s         Computed hit point {-1, -1} after scrolling to visible
+    t =    76.15s     Wait for io.aura.lecteur to idle
+    t =    76.21s Tap "Avancer de 10 secondes" Button
+    t =    76.21s     Wait for io.aura.lecteur to idle
+    t =    76.24s     Find the "Avancer de 10 secondes" Button
+    t =    76.65s     Check for interrupting elements affecting "Avancer de 10 secondes" Button
+    t =    76.77s     Synthesize event
+    t =    76.84s         Scroll element to visible
+    t =    76.85s         Find the "Avancer de 10 secondes" Button
+    t =    77.13s         Computed hit point {-1, -1} after scrolling to visible
+    t =    77.55s     Wait for io.aura.lecteur to idle
+    t =    77.61s Tap "Avancer de 10 secondes" Button
+    t =    77.61s     Wait for io.aura.lecteur to idle
+    t =    77.68s     Find the "Avancer de 10 secondes" Button
+    t =    78.29s     Check for interrupting elements affecting "Avancer de 10 secondes" Button
+    t =    78.56s     Synthesize event
+    t =    78.59s         Scroll element to visible
+    t =    78.59s         Find the "Avancer de 10 secondes" Button
+    t =    78.99s         Computed hit point {-1, -1} after scrolling to visible
+    t =    79.50s     Wait for io.aura.lecteur to idle
+    t =    79.62s Tap "Avancer de 10 secondes" Button
+    t =    79.62s     Wait for io.aura.lecteur to idle
+    t =    79.79s     Find the "Avancer de 10 secondes" Button
+    t =    80.51s     Check for interrupting elements affecting "Avancer de 10 secondes" Button
+    t =    81.03s     Synthesize event
+    t =    81.08s         Scroll element to visible
+    t =    81.08s         Find the "Avancer de 10 secondes" Button
+    t =    81.33s         Computed hit point {-1, -1} after scrolling to visible
+    t =    81.68s     Wait for io.aura.lecteur to idle
+    t =    85.71s Tap "fermer" Button
+    t =    85.71s     Wait for io.aura.lecteur to idle
+    t =    85.71s     Find the "fermer" Button
+    t =    85.77s     Check for interrupting elements affecting "fermer" Button
+    t =    85.91s     Synthesize event
+    t =    86.26s     Wait for io.aura.lecteur to idle
+    t =    86.63s Waiting 8.0s for "mini-fermer" Button to exist
+    t =    86.81s     Interface orientation changed to Portrait
+    t =    87.68s     Checking `Expect predicate `existsNoRetry == 1` for object "mini-fermer" Button`
+    t =    87.68s         Checking existence of `"mini-fermer" Button`
+    t =    89.10s Tap "mini-fermer" Button
+    t =    89.10s     Wait for io.aura.lecteur to idle
+    t =    89.15s     Find the "mini-fermer" Button
+    t =    89.77s     Check for interrupting elements affecting "mini-fermer" Button
+    t =    90.17s     Synthesize event
+    t =    90.52s     Wait for io.aura.lecteur to idle
+    t =    92.80s Checking existence of `"Accueil" Button`
+    t =    92.82s Tap "Accueil" Button
+    t =    92.82s     Wait for io.aura.lecteur to idle
+    t =    92.82s     Find the "Accueil" Button
+    t =    92.84s     Check for interrupting elements affecting "house.fill" Button
+    t =    92.90s     Synthesize event
+    t =    93.19s     Wait for io.aura.lecteur to idle
+    t =    97.03s Swipe up Target Application 'io.aura.lecteur'
+    t =    97.03s     Wait for io.aura.lecteur to idle
+    t =    97.04s     Find the Target Application 'io.aura.lecteur'
+    t =    97.12s     Check for interrupting elements affecting "Aura" Application
+    t =    97.22s     Synthesize event
+    t =    97.65s     Wait for io.aura.lecteur to idle
+    t =   102.14s Checking existence of `"reprendre" Button`
+    t =   102.75s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test3Films]' passed (103.446 seconds).
+Test Case '-[AuraUITests.ParcoursTests test4Series]' started.
+    t =     0.00s Start Test at 2026-12-26 16:32:16.937
+    t =     0.03s Set Up
+    t =     0.03s Open io.aura.lecteur
+    t =     0.03s     Launch io.aura.lecteur
+    t =     0.03s         Terminate io.aura.lecteur:23027
+2026-12-26 16:32:17.994 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:32:17.994 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.16s         Setting up automation session
+    t =     3.43s         Wait for io.aura.lecteur to idle
+    t =     4.77s Waiting 40.0s for "une-film-100" Button to exist
+    t =     5.85s     Checking `Expect predicate `existsNoRetry == 1` for object "une-film-100" Button`
+    t =     5.85s         Checking existence of `"une-film-100" Button`
+    t =     6.39s Checking existence of `"Séries" Button`
+    t =     6.56s Tap "Séries" Button
+    t =     6.56s     Wait for io.aura.lecteur to idle
+    t =     6.57s     Find the "Séries" Button
+    t =     6.81s     Check for interrupting elements affecting "Séries" Button
+    t =     6.99s     Synthesize event
+    t =     7.31s     Wait for io.aura.lecteur to idle
+    t =    11.53s Tap "serie-500" Button
+    t =    11.53s     Wait for io.aura.lecteur to idle
+    t =    11.53s     Find the "serie-500" Button
+    t =    11.67s     Check for interrupting elements affecting "serie-500" Button
+    t =    11.75s     Synthesize event
+    t =    12.04s     Wait for io.aura.lecteur to idle
+    t =    13.12s Waiting 10.0s for "titre-fiche" StaticText to exist
+    t =    14.15s     Checking `Expect predicate `existsNoRetry == 1` for object "titre-fiche" StaticText`
+    t =    14.15s         Checking existence of `"titre-fiche" StaticText`
+    t =    16.61s Tap "lecture" Button
+    t =    16.61s     Wait for io.aura.lecteur to idle
+    t =    16.61s     Find the "lecture" Button
+    t =    16.79s     Check for interrupting elements affecting "lecture" Button
+    t =    16.85s     Synthesize event
+    t =    17.15s     Wait for io.aura.lecteur to idle
+    t =    17.49s Waiting 25.0s for "passer" Button to exist
+    t =    18.59s     Checking `Expect predicate `existsNoRetry == 1` for object "passer" Button`
+    t =    18.60s         Checking existence of `"passer" Button`
+    t =    21.57s             Interface orientation changed to Landscape Right
+    t =    23.46s         Capturing element debug description
+    t =    23.56s     Checking `Expect predicate `existsNoRetry == 1` for object "passer" Button`
+    t =    23.57s         Checking existence of `"passer" Button`
+    t =    23.95s Tap "Options" Button
+    t =    23.95s     Wait for io.aura.lecteur to idle
+    t =    23.96s     Find the "Options" Button
+    t =    24.33s     Check for interrupting elements affecting "Options" Button
+    t =    24.48s     Synthesize event
+    t =    24.84s     Wait for io.aura.lecteur to idle
+    t =    26.08s Tap "Chercher des sous-titres" Button
+    t =    26.08s     Wait for io.aura.lecteur to idle
+    t =    27.06s     Find the "Chercher des sous-titres" Button
+    t =    27.83s     Check for interrupting elements affecting "text.magnifyingglass" Button
+    t =    28.02s     Synthesize event
+    t =    28.35s     Wait for io.aura.lecteur to idle
+    t =    32.26s Checking existence of `"Démonstration.FR" StaticText`
+    t =    33.98s Tap "Démonstration.FR" StaticText
+    t =    33.98s     Wait for io.aura.lecteur to idle
+    t =    33.99s     Find the "Démonstration.FR" StaticText
+    t =    34.97s     Check for interrupting elements affecting "Démonstration.FR" StaticText
+    t =    35.60s     Synthesize event
+    t =    35.98s     Wait for io.aura.lecteur to idle
+    t =    39.44s Tap "fermer" Button
+    t =    39.44s     Wait for io.aura.lecteur to idle
+    t =    39.45s     Find the "fermer" Button
+    t =    39.50s     Check for interrupting elements affecting "fermer" Button
+    t =    39.60s     Synthesize event
+    t =    39.91s     Wait for io.aura.lecteur to idle
+    t =    40.33s Waiting 8.0s for "mini-fermer" Button to exist
+    t =    40.46s     Interface orientation changed to Portrait
+    t =    41.33s     Checking `Expect predicate `existsNoRetry == 1` for object "mini-fermer" Button`
+    t =    41.34s         Checking existence of `"mini-fermer" Button`
+    t =    42.80s Tap "mini-fermer" Button
+    t =    42.80s     Wait for io.aura.lecteur to idle
+    t =    42.81s     Find the "mini-fermer" Button
+    t =    42.97s     Check for interrupting elements affecting "mini-fermer" Button
+    t =    43.28s     Synthesize event
+    t =    43.61s     Wait for io.aura.lecteur to idle
+    t =    45.62s Tap "saison-entiere" Button
+    t =    45.62s     Wait for io.aura.lecteur to idle
+    t =    45.62s     Find the "saison-entiere" Button
+    t =    45.73s     Check for interrupting elements affecting "saison-entiere" Button
+    t =    45.80s     Synthesize event
+    t =    46.10s     Wait for io.aura.lecteur to idle
+    t =    48.24s Checking existence of `"Télécharger" Button`
+    t =    48.43s Tap Target Application 'io.aura.lecteur'[0.50, 0.12]
+    t =    48.43s     Wait for io.aura.lecteur to idle
+    t =    48.43s     Find the Target Application 'io.aura.lecteur'
+    t =    48.87s     Check for interrupting elements affecting "Aura" Application
+    t =    49.28s     Synthesize event
+    t =    49.28s         Find the Target Application 'io.aura.lecteur'
+    t =    49.36s         Find the Target Application 'io.aura.lecteur'
+    t =    49.43s         Find the Target Application 'io.aura.lecteur'
+    t =    49.77s     Wait for io.aura.lecteur to idle
+    t =    51.22s Swipe up Target Application 'io.aura.lecteur'
+    t =    51.22s     Wait for io.aura.lecteur to idle
+    t =    51.22s     Find the Target Application 'io.aura.lecteur'
+    t =    51.31s     Check for interrupting elements affecting "Aura" Application
+    t =    51.37s     Synthesize event
+    t =    51.80s     Wait for io.aura.lecteur to idle
+    t =    55.63s Checking existence of `"Accueil" Button`
+    t =    55.81s Tap "Accueil" Button
+    t =    55.81s     Wait for io.aura.lecteur to idle
+    t =    55.82s     Find the "Accueil" Button
+    t =    55.91s     Check for interrupting elements affecting "house.fill" Button
+    t =    56.04s     Synthesize event
+    t =    56.41s     Wait for io.aura.lecteur to idle
+    t =    60.23s Tap "Téléchargements" Button
+    t =    60.24s     Wait for io.aura.lecteur to idle
+    t =    60.24s     Find the "Téléchargements" Button
+    t =    60.69s     Check for interrupting elements affecting "arrow.down.circle.fill" Button
+    t =    60.85s     Synthesize event
+    t =    61.18s     Wait for io.aura.lecteur to idle
+    t =    63.74s Tap Button (First Match)
+    t =    63.74s     Wait for io.aura.lecteur to idle
+    t =    63.74s     Find the Button (First Match)
+    t =    63.83s     Check for interrupting elements affecting "BackButton" Button
+    t =    63.92s     Synthesize event
+    t =    64.24s     Wait for io.aura.lecteur to idle
+    t =    66.16s Tap "Réglages" Button
+    t =    66.16s     Wait for io.aura.lecteur to idle
+    t =    66.17s     Find the "Réglages" Button
+    t =    66.30s     Check for interrupting elements affecting "gearshape.fill" Button
+    t =    66.42s     Synthesize event
+    t =    66.72s     Wait for io.aura.lecteur to idle
+    t =    69.08s Tap "Widgets de l'écran d'accueil" Button
+    t =    69.08s     Wait for io.aura.lecteur to idle
+    t =    69.09s     Find the "Widgets de l'écran d'accueil" Button
+    t =    69.78s     Check for interrupting elements affecting "Widgets de l'écran d'accueil" Button
+    t =    69.89s     Synthesize event
+    t =    69.93s         Scroll element to visible
+    t =    69.94s         Find the "Widgets de l'écran d'accueil" Button
+    t =    71.52s         Computed hit point {220, 494.33333333333331} after scrolling to visible
+    t =    71.83s     Wait for io.aura.lecteur to idle
+    t =    74.71s Swipe up Target Application 'io.aura.lecteur'
+    t =    74.71s     Wait for io.aura.lecteur to idle
+    t =    74.71s     Find the Target Application 'io.aura.lecteur'
+    t =    74.81s     Check for interrupting elements affecting "Aura" Application
+    t =    74.90s     Synthesize event
+    t =    75.36s     Wait for io.aura.lecteur to idle
+    t =    78.09s Tap Button (First Match)
+    t =    78.09s     Wait for io.aura.lecteur to idle
+    t =    78.10s     Find the Button (First Match)
+    t =    78.25s     Check for interrupting elements affecting "BackButton" Button
+    t =    78.38s     Synthesize event
+    t =    78.72s     Wait for io.aura.lecteur to idle
+    t =    80.28s Tap "Échanger avec Aura TV" Button
+    t =    80.28s     Wait for io.aura.lecteur to idle
+    t =    80.29s     Find the "Échanger avec Aura TV" Button
+    t =    81.59s     Check for interrupting elements affecting "Échanger avec Aura TV" Button
+    t =    81.85s     Synthesize event
+    t =    82.22s     Wait for io.aura.lecteur to idle
+    t =    84.67s Tap Button (First Match)
+    t =    84.67s     Wait for io.aura.lecteur to idle
+    t =    84.67s     Find the Button (First Match)
+    t =    84.92s     Check for interrupting elements affecting "BackButton" Button
+    t =    85.07s     Synthesize event
+    t =    85.53s     Wait for io.aura.lecteur to idle
+    t =    87.21s Swipe up Target Application 'io.aura.lecteur'
+    t =    87.21s     Wait for io.aura.lecteur to idle
+    t =    87.21s     Find the Target Application 'io.aura.lecteur'
+    t =    87.33s     Check for interrupting elements affecting "Aura" Application
+    t =    87.55s     Synthesize event
+    t =    87.99s     Wait for io.aura.lecteur to idle
+    t =    90.09s Swipe up Target Application 'io.aura.lecteur'
+    t =    90.09s     Wait for io.aura.lecteur to idle
+    t =    90.10s     Find the Target Application 'io.aura.lecteur'
+    t =    90.29s     Check for interrupting elements affecting "Aura" Application
+    t =    90.40s     Synthesize event
+    t =    90.83s     Wait for io.aura.lecteur to idle
+    t =    93.65s Find the "sauvegarde-complete" Button
+    t =    94.30s Tap "sauvegarde-complete" Button
+    t =    94.30s     Wait for io.aura.lecteur to idle
+    t =    94.30s     Find the "sauvegarde-complete" Button
+    t =    94.98s     Check for interrupting elements affecting "sauvegarde-complete" Button
+    t =    95.14s     Synthesize event
+    t =    95.51s     Wait for io.aura.lecteur to idle
+    t =    98.18s Tap "Fermer" Button
+    t =    98.18s     Wait for io.aura.lecteur to idle
+    t =    98.18s     Find the "Fermer" Button
+    t =    98.42s     Check for interrupting elements affecting "Fermer" Button
+    t =    98.67s     Synthesize event
+    t =    99.00s     Wait for io.aura.lecteur to idle
+    t =   100.66s Swipe down Target Application 'io.aura.lecteur'
+    t =   100.66s     Wait for io.aura.lecteur to idle
+    t =   100.66s     Find the Target Application 'io.aura.lecteur'
+    t =   100.80s     Check for interrupting elements affecting "Aura" Application
+    t =   100.93s     Synthesize event
+    t =   101.39s     Wait for io.aura.lecteur to idle
+    t =   103.70s Swipe down Target Application 'io.aura.lecteur'
+    t =   103.70s     Wait for io.aura.lecteur to idle
+    t =   103.71s     Find the Target Application 'io.aura.lecteur'
+    t =   103.91s     Check for interrupting elements affecting "Aura" Application
+    t =   104.06s     Synthesize event
+    t =   104.50s     Wait for io.aura.lecteur to idle
+    t =   108.10s Tap "Rangées de l'accueil" Button
+    t =   108.11s     Wait for io.aura.lecteur to idle
+    t =   108.11s     Find the "Rangées de l'accueil" Button
+    t =   108.98s     Check for interrupting elements affecting "Rangées de l'accueil" Button
+    t =   109.14s     Synthesize event
+    t =   109.49s     Wait for io.aura.lecteur to idle
+    t =   111.19s Checking existence of `"Recherche" Button`
+    t =   111.45s Tap "Recherche" Button
+    t =   111.46s     Wait for io.aura.lecteur to idle
+    t =   111.47s     Find the "Recherche" Button
+    t =   111.93s     Check for interrupting elements affecting "magnifyingglass" Button
+    t =   112.38s     Synthesize event
+    t =   112.74s     Wait for io.aura.lecteur to idle
+    t =   116.97s Waiting 3.0s for SearchField (First Match) to exist
+    t =   118.00s     Checking `Expect predicate `existsNoRetry == 1` for object SearchField (First Match)`
+    t =   118.00s         Checking existence of `SearchField (First Match)`
+    t =   118.11s Tap SearchField (First Match)
+    t =   118.11s     Wait for io.aura.lecteur to idle
+    t =   118.12s     Find the SearchField (First Match)
+    t =   118.22s     Check for interrupting elements affecting "Chaînes, films, séries" SearchField
+    t =   118.32s     Synthesize event
+    t =   118.67s     Wait for io.aura.lecteur to idle
+    t =   121.85s Type 'les' into "Chaînes, films, séries" SearchField
+    t =   121.85s     Wait for io.aura.lecteur to idle
+    t =   121.92s     Find the "Chaînes, films, séries" SearchField
+    t =   123.75s     Check for interrupting elements affecting "Chaînes, films, séries" SearchField
+    t =   123.94s     Synthesize event
+    t =   124.25s     Wait for io.aura.lecteur to idle
+    t =   128.50s Tap "vue-Films" Button
+    t =   128.50s     Wait for io.aura.lecteur to idle
+    t =   128.50s     Find the "vue-Films" Button
+    t =   129.61s     Check for interrupting elements affecting "vue-Films" Button
+    t =   129.85s     Synthesize event
+    t =   130.21s     Wait for io.aura.lecteur to idle
+    t =   132.54s Tap "vue-Tout" Button
+    t =   132.54s     Wait for io.aura.lecteur to idle
+    t =   132.55s     Find the "vue-Tout" Button
+    t =   133.14s     Check for interrupting elements affecting "vue-Tout" Button
+    t =   133.24s     Synthesize event
+    t =   133.58s     Wait for io.aura.lecteur to idle
+    t =   134.58s Tap "Chaînes, films, séries" SearchField
+    t =   134.58s     Wait for io.aura.lecteur to idle
+    t =   134.99s     Find the "Chaînes, films, séries" SearchField
+    t =   135.27s     Check for interrupting elements affecting "Chaînes, films, séries" SearchField
+    t =   135.47s     Synthesize event
+    t =   135.81s     Wait for io.aura.lecteur to idle
+    t =   136.64s Type ' bat' into "Chaînes, films, séries" SearchField
+    t =   136.64s     Wait for io.aura.lecteur to idle
+    t =   136.65s     Find the "Chaînes, films, séries" SearchField
+    t =   136.94s     Check for interrupting elements affecting "Chaînes, films, séries" SearchField
+    t =   137.18s     Synthesize event
+    t =   137.46s     Wait for io.aura.lecteur to idle
+    t =   140.81s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test4Series]' passed (141.469 seconds).
+Test Case '-[AuraUITests.ParcoursTests test5VLC]' started.
+    t =     0.00s Start Test at 2026-12-26 16:34:38.407
+    t =     0.05s Set Up
+    t =     0.05s Open io.aura.lecteur
+    t =     0.05s     Launch io.aura.lecteur
+    t =     0.05s         Terminate io.aura.lecteur:26415
+2026-12-26 16:34:39.508 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:34:39.508 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.53s         Setting up automation session
+    t =     4.70s         Wait for io.aura.lecteur to idle
+    t =     6.48s Waiting 40.0s for "une-film-100" Button to exist
+    t =     7.50s     Checking `Expect predicate `existsNoRetry == 1` for object "une-film-100" Button`
+    t =     7.50s         Checking existence of `"une-film-100" Button`
+    t =     8.09s Checking existence of `"Films" Button`
+    t =     8.32s Tap "Films" Button
+    t =     8.32s     Wait for io.aura.lecteur to idle
+    t =     8.34s     Find the "Films" Button
+    t =     8.40s     Check for interrupting elements affecting "film.fill" Button
+    t =     8.61s     Synthesize event
+    t =     8.93s     Wait for io.aura.lecteur to idle
+    t =    13.52s Tap "film-101" Button
+    t =    13.53s     Wait for io.aura.lecteur to idle
+    t =    13.53s     Find the "film-101" Button
+    t =    13.89s     Check for interrupting elements affecting "film-101" Button
+    t =    14.08s     Synthesize event
+    t =    14.42s     Wait for io.aura.lecteur to idle
+    t =    14.68s Waiting 10.0s for "lecture" Button to exist
+    t =    15.73s     Checking `Expect predicate `existsNoRetry == 1` for object "lecture" Button`
+    t =    15.73s         Checking existence of `"lecture" Button`
+    t =    16.98s Tap "lecture" Button
+    t =    16.98s     Wait for io.aura.lecteur to idle
+    t =    16.99s     Find the "lecture" Button
+    t =    17.08s     Check for interrupting elements affecting "lecture" Button
+    t =    17.16s     Synthesize event
+    t =    17.47s     Wait for io.aura.lecteur to idle
+    t =    17.92s Waiting 10.0s for "fermer" Button to exist
+    t =    18.89s     Interface orientation changed to Landscape Right
+    t =    18.93s     Checking `Expect predicate `existsNoRetry == 1` for object "fermer" Button`
+    t =    18.93s         Checking existence of `"fermer" Button`
+    t =    37.72s Find the "lecture-pause" Button
+    t =    37.86s Tap "Avancer de 10 secondes" Button
+    t =    37.86s     Wait for io.aura.lecteur to idle
+    t =    37.89s     Find the "Avancer de 10 secondes" Button
+    t =    38.03s     Check for interrupting elements affecting "goforward.10" Button
+    t =    38.14s     Synthesize event
+    t =    38.52s     Wait for io.aura.lecteur to idle
+    t =    41.91s Tap "fermer" Button
+    t =    41.91s     Wait for io.aura.lecteur to idle
+    t =    41.92s     Find the "fermer" Button
+    t =    42.08s     Check for interrupting elements affecting "fermer" Button
+    t =    42.22s     Synthesize event
+    t =    42.57s     Wait for io.aura.lecteur to idle
+    t =    43.01s Waiting 8.0s for "mini-fermer" Button to exist
+    t =    43.44s     Interface orientation changed to Portrait
+    t =    44.02s     Checking `Expect predicate `existsNoRetry == 1` for object "mini-fermer" Button`
+    t =    44.02s         Checking existence of `"mini-fermer" Button`
+    t =    48.94s Tap "mini-fermer" Button
+    t =    48.95s     Wait for io.aura.lecteur to idle
+    t =    48.96s     Find the "mini-fermer" Button
+    t =    49.25s     Check for interrupting elements affecting "mini-fermer" Button
+    t =    49.47s     Synthesize event
+    t =    49.80s     Wait for io.aura.lecteur to idle
+    t =    49.83s Waiting 10.0s for "titre-fiche" StaticText to exist
+    t =    50.88s     Checking `Expect predicate `existsNoRetry == 1` for object "titre-fiche" StaticText`
+    t =    50.88s         Checking existence of `"titre-fiche" StaticText`
+    t =    50.99s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test5VLC]' passed (51.397 seconds).
+Test Case '-[AuraUITests.ParcoursTests test6Tele]' started.
+    t =     0.00s Start Test at 2026-12-26 16:35:29.805
+    t =     0.05s Set Up
+    t =     0.05s Open io.aura.lecteur
+    t =     0.05s     Launch io.aura.lecteur
+    t =     0.05s         Terminate io.aura.lecteur:31154
+2026-12-26 16:35:30.946 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:35:30.946 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     2.26s         Setting up automation session
+    t =     4.39s         Wait for io.aura.lecteur to idle
+    t =     6.09s Waiting 40.0s for "Réduire" Button to exist
+    t =     7.17s     Checking `Expect predicate `existsNoRetry == 1` for object "Réduire" Button`
+    t =     7.17s         Checking existence of `"Réduire" Button`
+    t =    11.29s Tap "Réduire" Button
+    t =    11.29s     Wait for io.aura.lecteur to idle
+    t =    11.30s     Find the "Réduire" Button
+    t =    11.79s     Check for interrupting elements affecting "chevron.down" Button
+    t =    12.01s     Synthesize event
+    t =    12.37s     Wait for io.aura.lecteur to idle
+    t =    14.83s Pressing Home button
+    t =    18.82s Press Application 'com.apple.springboard'[0.10, 0.01] for 0.1 seconds, then drag to Application 'com.apple.springboard'[0.10, 0.80] with velocity of 500.00 pixels per second, and then hold for 0.0 seconds 
+    t =    18.82s     Wait for com.apple.springboard to idle
+    t =    19.05s     Find the Application 'com.apple.springboard'
+    t =    21.40s     Check for interrupting elements affecting " " Application
+    t =    21.59s     Synthesize event
+    t =    21.60s         Find the Application 'com.apple.springboard'
+    t =    21.80s         Find the Application 'com.apple.springboard'
+    t =    21.98s         Find the Application 'com.apple.springboard'
+    t =    22.14s         Find the Application 'com.apple.springboard'
+    t =    22.30s         Find the Application 'com.apple.springboard'
+    t =    24.35s     Wait for com.apple.springboard to idle
+    t =    30.29s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test6Tele]' passed (31.641 seconds).
+Test Case '-[AuraUITests.ParcoursTests test7Noir]' started.
+    t =     0.00s Start Test at 2026-12-26 16:36:01.446
+    t =     0.09s Set Up
+    t =     0.10s Open io.aura.lecteur
+    t =     0.10s     Launch io.aura.lecteur
+    t =     0.10s         Terminate io.aura.lecteur:33005
+2026-12-26 16:36:02.913 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:36:02.914 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     4.09s         Setting up automation session
+    t =     6.22s         Wait for io.aura.lecteur to idle
+    t =     7.85s Waiting 40.0s for "une-film-100" Button to exist
+    t =     8.87s     Checking `Expect predicate `existsNoRetry == 1` for object "une-film-100" Button`
+    t =     8.88s         Checking existence of `"une-film-100" Button`
+    t =     9.74s Checking existence of `"Direct" Button`
+    t =    10.18s Tap "Direct" Button
+    t =    10.18s     Wait for io.aura.lecteur to idle
+    t =    10.19s     Find the "Direct" Button
+    t =    10.59s     Check for interrupting elements affecting "tv.fill" Button
+    t =    10.99s     Synthesize event
+    t =    11.37s     Wait for io.aura.lecteur to idle
+    t =    15.62s Tap "chaine-9002" Button
+    t =    15.62s     Wait for io.aura.lecteur to idle
+    t =    15.62s     Find the "chaine-9002" Button
+    t =    16.93s     Check for interrupting elements affecting "chaine-9002" Button
+    t =    17.13s     Synthesize event
+    t =    17.51s     Wait for io.aura.lecteur to idle
+    t =    18.01s Waiting 10.0s for "fermer" Button to exist
+    t =    19.06s     Checking `Expect predicate `existsNoRetry == 1` for object "fermer" Button`
+    t =    19.06s         Checking existence of `"fermer" Button`
+    t =    43.52s Tap "Options" Button
+    t =    43.52s     Wait for io.aura.lecteur to idle
+    t =    43.53s     Find the "Options" Button
+    t =    43.61s     Check for interrupting elements affecting "Options" Button
+    t =    43.80s     Synthesize event
+    t =    44.14s     Wait for io.aura.lecteur to idle
+    t =    45.05s Tap "Infos de lecture" Button
+    t =    45.06s     Wait for io.aura.lecteur to idle
+    t =    46.02s     Find the "Infos de lecture" Button
+    t =    46.65s     Check for interrupting elements affecting "info.circle" Button
+    t =    46.79s     Synthesize event
+    t =    47.12s     Wait for io.aura.lecteur to idle
+    t =    51.54s Checking existence of `StaticText (First Match)`
+    t =    52.41s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test7Noir]' passed (52.753 seconds).
+Test Case '-[AuraUITests.ParcoursTests test8HorsLigne]' started.
+    t =     0.00s Start Test at 2026-12-26 16:36:54.200
+    t =     0.04s Set Up
+    t =     0.05s Open io.aura.lecteur
+    t =     0.05s     Launch io.aura.lecteur
+    t =     0.05s         Terminate io.aura.lecteur:33303
+2026-12-26 16:36:55.278 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-26 16:36:55.278 xcodebuild[7710:25295] [MT] IDELaunchParametersSnapshot: no debugger version
+    t =     1.94s         Setting up automation session
+    t =     3.62s         Wait for io.aura.lecteur to idle
+    t =     5.17s Waiting 40.0s for "une-film-100" Button to exist
+    t =     6.20s     Checking `Expect predicate `existsNoRetry == 1` for object "une-film-100" Button`
+    t =     6.21s         Checking existence of `"une-film-100" Button`
+    t =     9.32s Checking existence of `"hors-ligne" Button`
+    t =     9.49s Checking existence of `"Direct" Button`
+    t =     9.52s Tap "Direct" Button
+    t =     9.52s     Wait for io.aura.lecteur to idle
+    t =     9.53s     Find the "Direct" Button
+    t =     9.56s     Check for interrupting elements affecting "tv.fill" Button
+    t =     9.66s     Synthesize event
+    t =     9.98s     Wait for io.aura.lecteur to idle
+    t =    14.40s Tear Down
+Test Case '-[AuraUITests.ParcoursTests test8HorsLigne]' passed (14.651 seconds).
+Test Suite 'ParcoursTests' passed at 2026-12-26 16:37:08.850.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 687.735 (687.742) seconds
+Test Suite 'AuraUITests.xctest' passed at 2026-12-26 16:37:08.851.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 687.735 (687.743) seconds
+Test Suite 'All tests' passed at 2026-12-26 16:37:08.851.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 687.735 (687.745) seconds
+2026-12-26 16:37:10.703 xcodebuild[7710:25295] [MT] IDETestOperationsObserverDebug: 1027.142 elapsed -- Testing started completed.
+2026-12-26 16:37:10.703 xcodebuild[7710:25295] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-26 16:37:10.703 xcodebuild[7710:25295] [MT] IDETestOperationsObserverDebug: 1027.142 sec, +1027.142 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/aura-ios/aura-ios/build-sim/Logs/Test/Test-Aura-2026.12.26_16-18-25-+0000.xcresult
+
+** TEST SUCCEEDED **
+
+Testing started
