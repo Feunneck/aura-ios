@@ -352,6 +352,8 @@ final class Lecteur {
         garde?.cancel()
         garde = Task { [weak self] in
             try? await Task.sleep(for: .seconds(s))
+            // La lecture a commencé, l'image arrive : un dernier délai plutôt que de changer de flux.
+            if !Task.isCancelled, self?.moteur?.amorceEnCours == true { try? await Task.sleep(for: .seconds(7)) }
             if !Task.isCancelled { self?.garde = nil; self?.noterJournal("aucune réponse en \(Int(s)) s"); self?.echec(nil) }
         }
     }

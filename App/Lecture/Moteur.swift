@@ -18,6 +18,8 @@ enum EvenementMoteur { case attente, lecture, pause, fin, echec(String?), pistes
     var retard: Double { get }
     /// Une image est vraiment affichée, pas seulement du son.
     var image: Bool { get }
+    /// Lecture commencée, mais image pas encore en mouvement.
+    var amorceEnCours: Bool { get }
     var definition: CGSize { get }
     /// Le flux est ouvert et ne contient aucune image lisible : inutile d'attendre plus.
     var sansPisteVideo: Bool { get }
@@ -62,7 +64,7 @@ final class VueApple: UIView {
             MainActor.assumeIsolated {
                 guard let self, self.player.currentItem != nil else { return }
                 // Tant que l'image n'avance pas, l'écran reste sur le chargement.
-                if self.retenu, s != .paused { return }
+                if self.retenu, s == .playing { return }
                 self.evenement?(s == .playing ? .lecture : s == .paused ? .pause : .attente)
             }
         }.store(in: &suivi)
@@ -95,6 +97,7 @@ final class VueApple: UIView {
     /// devant une première image figée, en avance de plusieurs secondes.
     var soigne = false
     private(set) var retenu = false
+    var amorceEnCours: Bool { retenu && player.timeControlStatus == .playing }
     /// Secondes sans image sautées au démarrage, pour les infos de lecture.
     private(set) var saut = 0.0
     private var amorce: Task<Void, Never>?
@@ -108,6 +111,7 @@ final class VueApple: UIView {
                 try? await Task.sleep(for: .milliseconds(40))
                 guard let self, let item, self.player.currentItem === item, !Task.isCancelled else { return }
                 guard item.status == .readyToPlay else { continue }
+                if self.player.timeControlStatus == .paused { try? await Task.sleep(for: .milliseconds(260)); continue }
                 essais += 1
                 let t = item.currentTime(), enLecture = self.player.timeControlStatus == .playing
                 if enLecture { joue += 1 }
@@ -255,7 +259,7 @@ final class VueApple: UIView {
         m.addOption(":http-reconnect")
         if position > 0 { m.addOption(":start-time=\(Int(position))") }
         player.media = m
-        if direct { amorcer(m) }
+        if direct { player.audio?.volume = 0; amorcer(m) }
         player.play()
     }
     /// Le son attend que l'image avance vraiment : VLC montre la première image bien avant son heure.
@@ -271,7 +275,9 @@ final class VueApple: UIView {
                 try? await Task.sleep(for: .milliseconds(60))
                 guard let self, !Task.isCancelled else { return }
                 if self.player.isPlaying, self.player.time.intValue > 0 { joue += 1 }
-                if m.statistics.displayedPictures >= 4 || joue > 100 { break }
+                // Une radio n'aura jamais d'image : une seconde suffit pour le savoir.
+                if m.statistics.displayedPictures >= 4 || joue > 100 || (joue > 15 && self.player.numberOfVideoTracks == 0) { break }
+                if self.player.state == .paused { try? await Task.sleep(for: .milliseconds(240)) }
             }
             guard let self, !Task.isCancelled else { return }
             self.amorce = nil; self.retenu = false
@@ -307,6 +313,7 @@ final class VueApple: UIView {
     var reserve: Double? { nil }
     var retard: Double { 5 }
     var image: Bool { player.hasVideoOut }
+    var amorceEnCours: Bool { retenu && player.isPlaying && player.time.intValue > 0 }
     var definition: CGSize { player.videoSize }
     var sansPisteVideo: Bool { false }
     var duree: Double? { player.media.map { Double($0.length.intValue) / 1000 }.flatMap { $0 > 0 ? $0 : nil } }

@@ -155,7 +155,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Beaucoup de serveurs annoncent « octet-stream », que le Chromecast refuse.
     static func type(_ annonce: String?, _ url: URL) -> String {
         if let a = annonce?.lowercased(), a.hasPrefix("video/") || a.hasPrefix("audio/") || a.hasPrefix("text/vtt") { return a }
-        return switch url.pathExtension.lowercased() { case "ts": "video/mp2t"; case "mp4", "m4s", "m4v", "mov": "video/mp4"; case "mkv": "video/x-matroska"; case "aac": "audio/aac"; case "vtt": "text/vtt"; default: annonce ?? "application/octet-stream" }
+        return switch url.pathExtension.lowercased() { case "ts": "video/mp2t"; case "mp4", "m4s", "m4v", "mov": "video/mp4"; case "mkv": "video/x-matroska"; case "webm": "video/webm"; case "aac": "audio/aac"; case "vtt": "text/vtt"; default: annonce ?? "application/octet-stream" }
     }
     private func envoyer(_ k: Client, _ d: Data) {
         k.enAttente += d.count
