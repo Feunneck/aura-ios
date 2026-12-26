@@ -354,10 +354,11 @@ final class AuraTests: XCTestCase {
             func force(_ c: Int, _ a: Double, _ z: Double) -> Float { let i = Int(a * r), j = min(nb, Int(z * r)); return j > i ? (stride(from: i, to: j, by: 1).reduce(Float(0)) { $0 + v[c][$1] * v[c][$1] } / Float(j - i)).squareRoot() : 0 }
             let seuil: Float = 0.05, debut = stride(from: 2.5, to: 3.5, by: 0.002).first { force(0, $0, $0 + 0.004) > seuil } ?? 0
             let creux = stride(from: 3.2, to: Double(nb) / r - 0.2, by: 0.01).map { force(0, $0, $0 + 0.01) }.min() ?? 0
+            // AVAudioFile retire toujours les 2 112 premiers échantillons d'un AAC ; un lecteur vidéo, non.
             print("DOLBY \(n) : gauche seule \(force(0, 1.2, 1.8)) / \(force(1, 1.2, 1.8)), centre \(force(0, 4, 5)) / \(force(1, 4, 5)), arrivée \(debut) s, creux \(creux), durée \(Double(nb) / r)")
             XCTAssertGreaterThan(force(0, 1.2, 1.8), 0.15); XCTAssertLessThan(force(1, 1.2, 1.8), 0.02)
             XCTAssertGreaterThan(force(0, 4, 5), 0.1); XCTAssertEqual(force(0, 4, 5), force(1, 4, 5), accuracy: 0.02)
-            XCTAssertEqual(debut, 3, accuracy: 0.03); XCTAssertGreaterThan(creux, 0.1); XCTAssertEqual(Double(nb) / r, 14, accuracy: 0.2)
+            XCTAssertEqual(debut, 3 - 2112 / 48_000, accuracy: 0.02); XCTAssertGreaterThan(creux, 0.1); XCTAssertEqual(Double(nb) / r, 14, accuracy: 0.2)
         }
     }
     /// Le même film, servi comme à la télé et lu par le lecteur d'Apple : image, deux langues, sous-titres, avance rapide.
@@ -379,22 +380,6 @@ final class AuraTests: XCTestCase {
         XCTAssertGreaterThan(p.currentTime().seconds, 9.9); p.pause()
         let plan = EnvoiTele.plan(Media(id: "film-1", titre: "", sousTitre: "", image: nil, contexte: .externe(direct: false), flux: Magasin.locaux(u)))
         XCTAssertEqual(plan.map(\.decoupe), [true, false])
-    }
-    func testDiag() throws {
-        let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv")), m = try XCTUnwrap(Matroska(u))
-        for p in m.sons {
-            print("DIAG \(p.codec) \(p.frequence) \(p.canaux) prive \(p.prive.count)")
-            var l: [(Data, Int64)] = []
-            m.parcourir(m.reperes[0].groupe) { b, _ in if b.piste == p.numero { for z in b.images { l.append((m.octets(z), Int64((m.secondes(b.temps) * 48000).rounded()))) } }; return l.count < 40 }
-            print("DIAG paquets \(l.count) \(l.first?.0.prefix(8).map { String($0, radix: 16) } ?? [])")
-            let t = Date.now, s = p.prive.withUnsafeBytes { aura_son_ouvrir(p.codec, Int32(p.frequence), Int32(p.canaux), $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count)) }
-            print("DIAG ouvert \(s != nil)"); guard let s else { continue }
-            for (d, _) in l.prefix(5) { var o: UnsafePointer<Float>?; print("DIAG decode \(d.withUnsafeBytes { aura_son_decoder(s, $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count), &o) })") }
-            aura_son_fermer(s)
-            let r = DecodeurSon.stereo(p, l); print("DIAG stereo \(r?.sons.count ?? -1) en \(Date.now.timeIntervalSince(t)) s")
-        }
-        let mix = [Float](repeating: 0.1, count: 20 * 2048); var o = [UInt8](repeating: 0, count: 20 * 1536), t = [Int32](repeating: 0, count: 20)
-        print("DIAG aac \(aura_aac_encoder(mix, 20, &o, Int32(o.count), &t)) \(t)")
     }
     func testPlage() {
         XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.0, 100); XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.1, 1000)
