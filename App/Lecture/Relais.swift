@@ -243,6 +243,8 @@ extension NWConnection {
         player?.numberOfLoops = -1; player?.volume = 0.01; player?.play()
     }
     func eteindre() { player?.stop(); player = nil }
+    /// Une autre appli ou iOS a pu couper le silence : sans lui, tout s'endort dès qu'on quitte Aura.
+    func verifier() { if let p = player, !p.isPlaying { eteindre(); allumer() } }
     /// Une seconde de silence au format WAV, 8 kHz mono.
     static let silence: Data = {
         var d = Data()

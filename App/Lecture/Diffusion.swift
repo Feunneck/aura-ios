@@ -48,6 +48,8 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         let o = GCKCastOptions(discoveryCriteria: GCKDiscoveryCriteria(applicationID: kGCKDefaultMediaReceiverApplicationID))
         o.physicalVolumeButtonsWillControlDeviceVolume = true
         o.disableAnalyticsLogging = true
+        // Par défaut, Google coupe la liaison dès qu'on quitte l'appli. Aura reste éveillée pendant une diffusion : la liaison aussi.
+        o.suspendSessionsWhenBackgrounded = false
         GCKCastContext.setSharedInstanceWith(o)
         GCKCastContext.sharedInstance().useDefaultExpandedMediaControls = false
     }
@@ -60,7 +62,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         // Un appel coupe le silence qui garde le relais éveillé : on le relance aussitôt après.
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
-            MainActor.assumeIsolated { if let self, self.connecte, self.parIPhone, self.media != nil { self.veilleuse.eteindre(); self.veilleuse.allumer() } }
+            MainActor.assumeIsolated { if let self, self.connecte, self.media != nil { self.veilleuse.eteindre(); self.veilleuse.allumer() } }
         }
     }
     private var session: GCKCastSession? { GCKCastContext.sharedInstance().sessionManager.currentCastSession }
@@ -129,8 +131,9 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             var url = e.url
             if e.parIPhone {
                 guard let h = Relais.adresseWifi(), let u = await self.relais.servir(e.url, hote: h) else { self.suivant(essai); return }
-                url = u; self.veilleuse.allumer()
-            } else { self.relais.arreter(); self.veilleuse.eteindre() }
+                url = u
+            } else { self.relais.arreter() }
+            self.veilleuse.allumer()
             guard !Task.isCancelled else { return }
             let i = GCKMediaInformationBuilder(contentURL: url)
             i.contentID = url.absoluteString
@@ -210,6 +213,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard let self, !Task.isCancelled else { return }
+                if self.etat != .fini { self.veilleuse.verifier() }
                 let n = self.parIPhone && self.etat == .chargement ? self.relais.avance : 0
                 lent = self.etat == .chargement ? lent + 1 : 0
                 let d = lent < 5 || !self.parIPhone ? nil : (self.relais.enAvance ? "Le Wi-Fi vers la télé est lent" : "Internet ou le serveur est lent") + (n >= recus ? " : \(ByteCountFormatter.string(fromByteCount: Int64(n - recus), countStyle: .file))/s" : "")
