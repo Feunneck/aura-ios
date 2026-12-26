@@ -24,6 +24,9 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     var telecommande = false
 
     @ObservationIgnored var surConnexion: (() -> Void)?
+    /// Libère l'abonnement (téléchargement en cours) ; vrai si une connexion vient d'être coupée.
+    @ObservationIgnored var avantReseau: () -> Bool = { false }
+    @ObservationIgnored private var libre = 0.0
     @ObservationIgnored var noter: ((Media, Double, Double) -> Void)?
     @ObservationIgnored private let relais = Relais()
     @ObservationIgnored private let veilleuse = Veilleuse()
@@ -81,8 +84,10 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
 
     // MARK: envoi
 
-    func envoyer(_ m: Media, a position: Double = 0) {
+    /// `apresLecture` : l'iPhone vient de fermer un flux du même abonnement.
+    func envoyer(_ m: Media, a position: Double = 0, apresLecture: Bool = false) {
         noterPosition()
+        if apresLecture { libre = ProcessInfo.processInfo.systemUptime + 0.8 }
         media = m; plan = EnvoiTele.plan(m, direct: UserDefaults.standard.bool(forKey: "castDirect")); rang = 0; depart = position; self.position = position; duree = nil; derniereNote = position
         telecommande = true
         essayer()
@@ -93,13 +98,19 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         garde?.cancel(); envoi?.cancel(); aLu = false; essaiRequete = -1; etat = .chargement; pistes = []; textes = []
         guard let media, let client else { return }
         guard plan.indices.contains(rang) else {
-            etat = .erreur(media.enDirect ? "La télé n'arrive pas à lire cette chaîne." : "La télé n'arrive pas à lire ce format.")
+            etat = .erreur(parIPhone && Relais.adresseWifi() == nil ? "Ton iPhone n'est pas sur un Wi-Fi : connecte-le au même réseau que la télé." : media.enDirect ? "La télé n'arrive pas à lire cette chaîne." : "La télé n'arrive pas à lire ce format.")
             relais.arreter(); veilleuse.eteindre(); return
         }
         let e = plan[rang], essai = rang
         parIPhone = e.parIPhone; fichier = e.url.isFileURL
+        // L'essai d'avant, un téléchargement ou une lecture tient peut-être encore l'unique connexion de l'abonnement.
+        let h = ProcessInfo.processInfo.systemUptime
+        if rang > 0 { relais.couper(); if !e.url.isFileURL { libre = max(libre, h + 0.8) } }
+        if !e.url.isFileURL, avantReseau() { libre = max(libre, h + 0.8) }
+        let attente = e.url.isFileURL ? 0 : libre - h
         envoi = Task { [weak self] in
-            guard let self else { return }
+            if attente > 0 { try? await Task.sleep(for: .seconds(attente)) }
+            guard let self, !Task.isCancelled else { return }
             var url = e.url
             if e.parIPhone {
                 guard let h = Relais.adresseWifi(), let u = await self.relais.servir(e.url, hote: h) else { self.suivant(essai); return }
@@ -120,7 +131,15 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             self.requete = client.loadMedia(with: r.build())
             self.requete?.delegate = self
             self.garde = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(20))
+                // Connexion lente : tant que la vidéo continue d'arriver, on laisse à la télé le temps de remplir sa réserve.
+                var vu = -1
+                for tour in 0..<4 {
+                    try? await Task.sleep(for: .seconds(tour == 0 ? 20 : 15))
+                    guard let self, !Task.isCancelled else { return }
+                    let n = self.relais.avance
+                    if !e.parIPhone || n - max(0, vu) < 500_000 { break }
+                    vu = n
+                }
                 if !Task.isCancelled { self?.suivant(essai) }
             }
         }

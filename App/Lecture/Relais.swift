@@ -67,6 +67,9 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     private final class Client {
         let lien: NWConnection
+        let requete: URLRequest
+        var essais = 0
+        var vivant = true
         var tache: URLSessionDataTask?
         var tampon = Data()
         var liste = false
@@ -74,7 +77,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         var origine: URL
         var enAttente = 0
         var suspendue = false
-        init(_ l: NWConnection, _ u: URL) { lien = l; url = u; origine = u }
+        init(_ l: NWConnection, _ u: URL, _ r: URLRequest) { lien = l; url = u; origine = u; requete = r }
     }
 
     private func accueillir(_ c: NWConnection) { guard c.voisin else { c.cancel(); return }; c.start(queue: file); lireRequete(c, Data()) }
@@ -98,15 +101,29 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         r.httpMethod = mots[0]
         for l in lignes.dropFirst() where l.lowercased().hasPrefix("range:") { r.setValue(l.dropFirst(6).trimmingCharacters(in: .whitespaces), forHTTPHeaderField: "Range") }
         r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-        let k = Client(c, url), t = session.dataTask(with: r)
-        k.tache = t
-        clients[t.taskIdentifier] = k
-        // La télé a raccroché : on libère aussitôt la connexion au fournisseur.
-        c.stateUpdateHandler = { [weak self] s in
-            switch s { case .failed, .cancelled: t.cancel(); self?.clients[t.taskIdentifier] = nil; default: break }
+        // Un film se lit par une seule connexion : quand la télé en ouvre une autre ailleurs dans le fichier, l'ancienne doit céder la place.
+        if !["m3u8", "ts", "m4s", "aac", "vtt", "key"].contains(url.pathExtension.lowercased()) {
+            for (n, a) in clients where a.origine == url && !a.liste { a.vivant = false; a.tache?.cancel(); a.lien.cancel(); clients[n] = nil }
         }
+        let k = Client(c, url, r)
+        // La télé a raccroché : on libère aussitôt la connexion au fournisseur.
+        c.stateUpdateHandler = { [weak self, weak k] s in
+            switch s { case .failed, .cancelled: k?.vivant = false; if let t = k?.tache { t.cancel(); self?.clients[t.taskIdentifier] = nil }; default: break }
+        }
+        demander(k)
+    }
+    private func demander(_ k: Client) {
+        let t = session.dataTask(with: k.requete)
+        k.tache = t; clients[t.taskIdentifier] = k
         t.resume()
     }
+    /// L'abonnement compte encore la connexion d'avant, ou le serveur est débordé : la télé, elle, abandonnerait au premier refus.
+    private static func passager(_ code: Int) -> Bool { [401, 403, 429, 458].contains(code) || (500..<600).contains(code) }
+    private var recus = 0
+    /// Octets arrivés du fournisseur depuis le début de la diffusion.
+    var avance: Int { file.sync { recus } }
+    /// Une nouvelle tentative ne doit pas trouver la précédente encore branchée au fournisseur.
+    func couper() { file.async { for (_, c) in self.clients { c.vivant = false; c.tache?.cancel(); c.lien.cancel() }; self.clients = [:]; for c in self.fichiers.values { c.cancel() }; self.fichiers = [:] } }
     /// Un film téléchargé, lu par petits morceaux au rythme de la télé.
     private func servirFichier(_ c: NWConnection, _ u: URL, tete seule: Bool, bornes ligne: String?) {
         guard let f = try? FileHandle(forReadingFrom: u), let fin = try? f.seekToEnd(), fin > 0 else { repondre(c, 404, ["Content-Length": "0"]); return }
@@ -126,6 +143,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private func suite(_ c: NWConnection, _ f: FileHandle, _ reste: Int) {
         guard reste > 0 else { c.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() }); return }
         guard let d = try? f.read(upToCount: min(reste, 1_000_000)), !d.isEmpty else { c.cancel(); return }
+        recus += d.count
         c.send(content: d, completion: .contentProcessed { [weak self] x in if x == nil { self?.suite(c, f, reste - d.count) } else { c.cancel() } })
     }
     private static let mots = [200: "OK", 204: "No Content", 206: "Partial Content", 404: "Not Found", 416: "Range Not Satisfiable", 502: "Bad Gateway"]
@@ -142,6 +160,11 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
 
     func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive r: URLResponse, completionHandler suite: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard let k = clients[t.taskIdentifier], let h = r as? HTTPURLResponse else { suite(.cancel); return }
+        if Self.passager(h.statusCode), k.essais < 3 {
+            k.essais += 1; clients[t.taskIdentifier] = nil; suite(.cancel)
+            file.asyncAfter(deadline: .now() + 0.8 * Double(k.essais)) { [weak self] in if k.vivant, let self, !self.jeton.isEmpty { self.demander(k) } }
+            return
+        }
         k.url = h.url ?? k.url
         let type = h.value(forHTTPHeaderField: "Content-Type")
         k.liste = (200..<300).contains(h.statusCode) && (Manifeste.estListe(type: type, url: k.url) || k.origine.pathExtension.lowercased() == "m3u8")
@@ -169,6 +192,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
     func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive d: Data) {
         guard let k = clients[t.taskIdentifier] else { return }
+        recus += d.count
         guard k.liste else { envoyer(k, d); return }
         k.tampon.append(d)
         // Un serveur qui renvoie le film entier à la place d'une liste remplirait la mémoire de l'iPhone.
@@ -184,19 +208,19 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         else { k.lien.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in k.lien.cancel() }) }
     }
 
-    /// Adresse de l'iPhone sur le Wi-Fi.
+    /// Adresse de l'iPhone sur le Wi-Fi, ou sur son propre partage de connexion quand la télé y est branchée.
     static func adresseWifi() -> String? {
         var tete: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&tete) == 0 else { return nil }
         defer { freeifaddrs(tete) }
-        var p = tete, trouve: String?
+        var p = tete, trouve: String?, partage: String?
         while let i = p {
             defer { p = i.pointee.ifa_next }
-            guard let a = i.pointee.ifa_addr, a.pointee.sa_family == UInt8(AF_INET), String(cString: i.pointee.ifa_name) == "en0" else { continue }
+            guard let a = i.pointee.ifa_addr, a.pointee.sa_family == UInt8(AF_INET), case let nom = String(cString: i.pointee.ifa_name), nom == "en0" || nom.hasPrefix("bridge") else { continue }
             var h = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-            if getnameinfo(a, socklen_t(a.pointee.sa_len), &h, socklen_t(h.count), nil, 0, NI_NUMERICHOST) == 0 { trouve = String(cString: h) }
+            if getnameinfo(a, socklen_t(a.pointee.sa_len), &h, socklen_t(h.count), nil, 0, NI_NUMERICHOST) == 0 { if nom == "en0" { trouve = String(cString: h) } else { partage = String(cString: h) } }
         }
-        return trouve
+        return trouve ?? partage
     }
 }
 

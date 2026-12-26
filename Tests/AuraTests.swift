@@ -5,11 +5,17 @@ import XCTest
 /// Un faux fournisseur, pour vérifier le relais de bout en bout sans réseau.
 final class FauxServeur: URLProtocol {
     nonisolated(unsafe) static var entetes: [String: String] = [:]
+    /// Refus à donner avant de répondre, comme un abonnement encore occupé.
+    nonisolated(unsafe) static var refus: [String: Int] = [:]
     nonisolated(unsafe) static var reponses: [String: (Int, String, Data)] = [:]
     override class func canInit(with r: URLRequest) -> Bool { ["origine.test", "faux.test"].contains(r.url?.host) }
     override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
     override func startLoading() {
         let u = request.url!
+        if let n = Self.refus[u.path], n > 0 {
+            Self.refus[u.path] = n - 1
+            client?.urlProtocol(self, didReceive: HTTPURLResponse(url: u, statusCode: 403, httpVersion: "HTTP/1.1", headerFields: [:])!, cacheStoragePolicy: .notAllowed); client?.urlProtocolDidFinishLoading(self); return
+        }
         var code = 200, h = ["Content-Type": "application/octet-stream"], d = Data()
         if u.host == "faux.test" { let r = Self.reponses[u.path] ?? (404, "text/plain", Data()); code = r.0; h["Content-Type"] = r.1; h["Content-Length"] = "\(r.2.count)"; d = r.2 }
         else { switch u.path {
@@ -43,6 +49,11 @@ final class AuraTests: XCTestCase {
         var q = URLRequest(url: try XCTUnwrap(film)); q.setValue("bytes=5-9", forHTTPHeaderField: "Range")
         let (m, rm) = try await URLSession.shared.data(for: q)
         XCTAssertEqual(String(decoding: m, as: UTF8.self), "56789"); XCTAssertEqual((rm as! HTTPURLResponse).statusCode, 206); XCTAssertEqual(FauxServeur.entetes["Range"], "bytes=5-9")
+
+        // L'abonnement est encore occupé : le relais insiste, la télé ne voit rien.
+        FauxServeur.refus["/film.mp4"] = 2
+        let (m2, r2) = try await URLSession.shared.data(for: q)
+        XCTAssertEqual(String(decoding: m2, as: UTF8.self), "56789"); XCTAssertEqual((r2 as! HTTPURLResponse).statusCode, 206); XCTAssertEqual(r.avance > 3_000_000, true)
 
         // Un serveur qui renvoie de la vidéo à la place d'une liste : refus immédiat, rien n'est gardé.
         let piege = await r.servir(URL(string: "http://origine.test/piege.m3u8")!, hote: "127.0.0.1")
@@ -304,7 +315,7 @@ final class AuraTests: XCTestCase {
         let u = URL(string: "http://127.0.0.1:\(port)/film.mp4")!
         var x = m.media(m.vitrine.filmParId[100]!); x.flux = [Flux(url: u, moteur: .natif, format: .mp4)]
         let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d); defer { try? FileManager.default.removeItem(at: d) }
-        t.adresse = { _ in u }
+        t.adresse = { _ in u }; t.sursis = 0
         func attendre(_ s: Double, _ c: () -> Bool) async throws { for _ in 0..<Int(s * 100) where !c() { try await Task.sleep(for: .milliseconds(10)) } }
         for cas in ["ouverte", "reglage", "fermee", "allerRetour", "lecture"] {
             t.wifiSeul = cas == "reglage"

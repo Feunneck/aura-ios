@@ -71,6 +71,7 @@ struct AuraApp: App {
                 magasin.autreFournisseur = { telechargements.archiver() }
                 telechargements.adresse = { magasin.adresse($0) }
                 lecteur.avantReseau = { telechargements.bloquer(true) }
+                diffusion.avantReseau = { telechargements.bloquer(true) }
                 lecteur.diagnostiquer = { await magasin.occupation() }
                 lecteur.pauseVoulue = { magasin.pauseDirect }
                 lecteur.sauterSeul = { magasin.sauterGeneriques }
@@ -196,7 +197,7 @@ struct AuraApp: App {
     private func media(_ m: Media, _ position: Double = 0, reduit: Bool = false, relancer: Bool = false) {
         // Déjà en cours en petit : on l'agrandit, sans couper la connexion ni revenir en arrière.
         if !diffusion.connecte, !relancer, !reduit, lecteur.mini, lecteur.media?.id == m.id, lecteur.enLecture || lecteur.etat == .attente { lecteur.presente = true; return }
-        if diffusion.connecte { lecteur.arreter(); diffusion.envoyer(m, a: position) } else { lecteur.ouvrir(m, a: position, reduit: reduit) }
+        if diffusion.connecte { let lisait = lecteur.media != nil; lecteur.arreter(); diffusion.envoyer(m, a: position, apresLecture: lisait) } else { lecteur.ouvrir(m, a: position, reduit: reduit) }
     }
     func poste(_ p: Poste, variante: Int? = nil) { media(magasin.media(p, variante: variante), relancer: variante != nil); magasin.noterVue(p) }
     func rediffusion(_ p: Poste, _ g: Programme) { media(magasin.media(p, rediffusion: g)) }

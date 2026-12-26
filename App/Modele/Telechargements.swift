@@ -159,9 +159,20 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         guard oui != actif else { return }
         actif = oui; essaisFond = 0
         guard pret else { return }
-        guard oui else { recommencer(); return }
+        // Sortie brève (répondre à un message) : la connexion en cours tient encore un peu et rien n'est coupé.
+        guard oui else { if tache != nil, sursis > 0 { patienter() } else { recommencer() }; return }
+        if tache != nil { return }
         // iOS livre d'abord ce qu'il a terminé pendant l'absence.
-        Task { try? await Task.sleep(for: .milliseconds(700)); if actif { recommencer() } }
+        Task { try? await Task.sleep(for: .milliseconds(700)); if actif, tache == nil { recommencer() } }
+    }
+    @ObservationIgnored var sursis = 20.0
+    private func patienter() {
+        let app = UIApplication.shared
+        var garde = UIBackgroundTaskIdentifier.invalid
+        func finir() { guard garde != .invalid else { return }; if !actif, tache != nil { recommencer() }; app.endBackgroundTask(garde); garde = .invalid }
+        garde = app.beginBackgroundTask { MainActor.assumeIsolated { finir() } }
+        guard garde != .invalid else { recommencer(); return }
+        Task { for _ in 0..<Int(sursis * 2) where !actif && garde != .invalid { try? await Task.sleep(for: .milliseconds(500)) }; finir() }
     }
 
     // MARK: la file
@@ -185,9 +196,10 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         guard libre > max(500_000_000, x.total - x.octets + 300_000_000) else { changer(x.id) { $0.etat = .erreur; $0.motif = "Plus assez de place sur l'iPhone" }; avancer(); return }
         courant = x.id
         changer(x.id) { $0.etat = .encours; $0.motif = nil }
-        recoller(x)
-        if complet(x) { finir(x) } else if actif { demander(x, u) } else { confier(x, u) }
+        tour += 1
+        recoller(x) { x in self.poursuivre(x, u) }
     }
+    private func poursuivre(_ x: Telecharge, _ u: URL) { if complet(x) { finir(x) } else if actif { demander(x, u) } else { confier(x, u) } }
     private func requete(_ u: URL, _ plage: String?) -> URLRequest {
         var r = URLRequest(url: u)
         r.allowsCellularAccess = !wifiSeul; r.allowsExpensiveNetworkAccess = !wifiSeul
@@ -210,18 +222,37 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func surDisque(_ x: Telecharge) -> Int64 { Self.taille(partie(x)) + morceaux(x).reduce(0) { $0 + $1.taille } }
     private func complet(_ x: Telecharge) -> Bool { let t = trouver(x.id)?.total ?? 0; return t > 0 && Self.taille(partie(x)) == t }
     private func effacer(_ x: Telecharge) { try? FileManager.default.removeItem(at: partie(x)); for m in morceaux(x) { try? FileManager.default.removeItem(at: m.url) } }
-    private func recoller(_ x: Telecharge) {
-        for m in morceaux(x) {
-            let n = Self.taille(partie(x))
-            if m.debut < n { try? FileManager.default.removeItem(at: m.url); continue }
-            guard m.debut == n else { return }
-            if n == 0 { try? FileManager.default.removeItem(at: partie(x)); guard (try? FileManager.default.moveItem(at: m.url, to: partie(x))) != nil else { return }; continue }
-            guard let e = try? FileHandle(forWritingTo: partie(x)), let l = try? FileHandle(forReadingFrom: m.url) else { return }
-            defer { try? e.close(); try? l.close() }
+    /// Recolle hors du fil principal, puis rend la main si rien n'a changé entre-temps. Une seule copie à la fois.
+    private func recoller(_ x: Telecharge, puis suite: @escaping @MainActor (Telecharge) -> Void) {
+        let l = morceaux(x).map { ($0.debut, $0.url) }, p = partie(x), t = tour
+        guard !l.isEmpty else { suite(trouver(x.id) ?? x); return }
+        let app = UIApplication.shared
+        var garde = UIBackgroundTaskIdentifier.invalid
+        garde = app.beginBackgroundTask { app.endBackgroundTask(garde); garde = .invalid }
+        Self.colle.async {
+            Self.coller(l, dans: p)
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                if self.tour == t, let x = self.trouver(x.id) { suite(x) }
+                if garde != .invalid { app.endBackgroundTask(garde); garde = .invalid }
+            } }
+        }
+    }
+    private static let colle = DispatchQueue(label: "io.aura.lecteur.collage", qos: .utility)
+    /// Interrompue, la copie laisse un début juste : la suite repart de sa longueur.
+    nonisolated private static func coller(_ l: [(Int64, URL)], dans p: URL) {
+        let f = FileManager.default
+        func taille() -> Int64 { ((try? f.attributesOfItem(atPath: p.path))?[.size] as? NSNumber)?.int64Value ?? 0 }
+        for (debut, u) in l {
+            let n = taille()
+            if debut < n { try? f.removeItem(at: u); continue }
+            guard debut == n else { return }
+            if n == 0 { try? f.removeItem(at: p); guard (try? f.moveItem(at: u, to: p)) != nil else { return }; continue }
+            guard let e = try? FileHandle(forWritingTo: p), let s = try? FileHandle(forReadingFrom: u) else { return }
+            defer { try? e.close(); try? s.close() }
             do {
                 try e.seekToEnd()
-                while let d = try autoreleasepool(invoking: { try l.read(upToCount: 4_000_000) }), !d.isEmpty { try e.write(contentsOf: d) }
-                try FileManager.default.removeItem(at: m.url)
+                while let d = try autoreleasepool(invoking: { try s.read(upToCount: 4_000_000) }), !d.isEmpty { try e.write(contentsOf: d) }
+                try f.removeItem(at: u)
             } catch { try? e.truncate(atOffset: UInt64(n)); return }
         }
     }
@@ -257,7 +288,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
                 arreter(); effacer(x); prefere = x.id; changer(x.id) { $0.etat = .attente; $0.octets = 0; $0.total = 0 }; avancer(); return
             }
             if !plage { for m in morceaux(x) { try? FileManager.default.removeItem(at: m.url) } }
-            changer(x.id) { $0.total = max(0, total); $0.plage = plage; $0.octets = depuis }
+            changer(x.id) { $0.total = total > 0 || !plage ? max(0, total) : $0.total; $0.plage = plage; $0.octets = depuis }
         case .avance(let position, let recu):
             essais = 0
             mesure.octets += recu
@@ -269,10 +300,12 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             // Juste après une lecture, le serveur compte encore l'ancienne connexion.
             insister(x, u, max: [404, 410, 0].contains(code) ? 0 : 4, pause: 4, Self.motif(code))
         case .fin(let erreur):
-            recoller(x)
-            if complet(x) || (erreur == nil && x.total == 0) { finir(x); return }
+            tache = nil
             if erreur == .disque { echouer(x.id, "Plus assez de place sur l'iPhone"); return }
-            if erreur == nil, Self.taille(partie(x)) > x.octets { demander(x, u); return }
+            let suivant = morceaux(x).first?.debut
+            if complet(x) || (erreur == nil && x.total == 0 && suivant == nil) { finir(x); return }
+            // Le trou devant un morceau livré par iOS est comblé.
+            if erreur == nil, suivant == Self.taille(partie(x)) { recoller(x) { x in self.poursuivre(x, u) }; return }
             insister(x, u, max: 8, pause: 2, "Téléchargement interrompu")
         }
     }
@@ -297,6 +330,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func confier(_ x: Telecharge, _ u: URL) {
         func tache(_ plage: String?, _ a: Int64, _ b: Int64) {
             let t = fond.downloadTask(with: requete(u, plage)), n = "\(x.id)|\(a)|\(b)"
+            // Le serveur compte encore un moment la connexion que l'appli vient de fermer.
+            t.earliestBeginDate = .now.addingTimeInterval(4)
             t.taskDescription = n; attendus[n] = 0; confiees[n] = t; t.resume()
         }
         guard x.plage == true, x.total > 0 else { tache(nil, 0, -1); return }
@@ -324,9 +359,9 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             let code = (t.response as? HTTPURLResponse)?.statusCode ?? 200, n = Self.taille(u)
             attendus[k] = attendus[k].map { _ in 0 }
             // Le fichier provisoire disparaît dès la fin de cet appel. Le premier plan écrit déjà ? Le morceau attend à côté.
-            if m.fin >= 0, code == 206, n == m.fin - m.debut + 1 {
+            let entier = Ecrivain.plage((t.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Range"))?.1 ?? 0
+            if m.fin >= 0, code == 206, n == m.fin - m.debut + 1, entier == 0 || entier == x.total {
                 try? FileManager.default.removeItem(at: morceau(x, m.debut)); try? FileManager.default.moveItem(at: u, to: morceau(x, m.debut))
-                if tache == nil { recoller(x) }
             } else if tache == nil, (200..<300).contains(code), code != 206, n > 200_000, x.total <= 0 || m.fin < 0 || n == x.total {
                 effacer(x); try? FileManager.default.moveItem(at: u, to: partie(x)); changer(x.id) { $0.total = n }
             }
@@ -335,9 +370,9 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     nonisolated func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) {
         MainActor.assumeIsolated {
             guard let k = t.taskDescription, let m = Self.lire(k), confiees[k]?.taskIdentifier == t.taskIdentifier, confiees.removeValue(forKey: k) != nil, attendus.removeValue(forKey: k) != nil, courant == m.id, let x = trouver(m.id) else { return }
-            if complet(x) { essaisFond = 0; finir(x); return }
             changer(x.id) { $0.octets = surDisque(x) }
             guard attendus.isEmpty else { return }
+            if x.total > 0, surDisque(x) == x.total, let u = adresse(x) { essaisFond = 0; tour += 1; recoller(x) { x in self.poursuivre(x, u) }; return }
             // Il manque des morceaux : deux nouvelles demandes, puis la suite attend l'ouverture de l'appli.
             essaisFond += 1; courant = nil
             let code = (t.response as? HTTPURLResponse)?.statusCode ?? 0
@@ -351,7 +386,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
 
     /// Un autre fournisseur : ses numéros de films ne sont pas les mêmes. Les fichiers restent, sans se confondre avec les siens.
     func archiver() {
-        arreter()
+        if let id = courant { arreter(); changer(id) { $0.etat = .attente } }
         for i in liste.indices where liste[i].film != nil && !liste[i].id.hasPrefix(Telecharge.ancien) { liste[i].id = Telecharge.ancien + String(UUID().uuidString.prefix(8)) + "-" + liste[i].id }
         enregistrer()
     }
@@ -411,6 +446,7 @@ final class Ecrivain: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         func refuser(_ n: Int) { c.refuse = true; c.rappel(.refus(n)); suite(.cancel) }
         guard (200..<300).contains(h.statusCode) else { refuser(h.statusCode); return }
         guard !type.hasPrefix("text/"), !type.contains("json") else { refuser(0); return }
+        if h.statusCode == 206, c.position > 0, Self.plage(h.value(forHTTPHeaderField: "Content-Range")) == nil { refuser(416); return }
         if h.statusCode == 206, let (debut, total) = Self.plage(h.value(forHTTPHeaderField: "Content-Range")) {
             guard debut == c.position else { refuser(416); return }
             c.rappel(.debut(total: total, plage: true, depuis: c.position))
