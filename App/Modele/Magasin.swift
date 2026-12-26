@@ -86,6 +86,7 @@ final class Magasin {
     private(set) var openSubtitles: SousTitres?
     /// Fichier déjà téléchargé pour ce titre.
     @ObservationIgnored var fichierLocal: (String) -> URL? = { _ in nil }
+    @ObservationIgnored var versionLocale: (String) -> Int? = { _ in nil }
     /// Appelé quand ce que montrent les widgets a changé.
     @ObservationIgnored var apresChangement: () -> Void = {}
     @ObservationIgnored private var fiches: [String: Details] = [:]
@@ -199,11 +200,11 @@ final class Magasin {
         if b == .illisible { avis = "Ce fichier n'est pas une sauvegarde d'Aura." }
         return b
     }
-    /// La phrase à montrer si tous les écrans de l'abonnement sont pris.
-    func occupation() async -> String? {
+    /// Pourquoi rien ne démarre. `sur` : le fournisseur l'affirme (compte expiré, refusé) ; sinon, un écran pris peut n'être que le nôtre qui se ferme.
+    func occupation() async -> (texte: String, sur: Bool)? {
         guard !demo, let source else { return nil }
-        do { return Self.occupation(try await source.infos()) }
-        catch let e as ErreurAura { if case .compteInactif = e { return e.localizedDescription }; return e == .identifiants ? e.localizedDescription : nil }
+        do { return Self.occupation(try await source.infos()).map { ($0, false) } }
+        catch let e as ErreurAura { if case .compteInactif = e { return (e.localizedDescription, true) }; return e == .identifiants ? (e.localizedDescription, true) : nil }
         catch { return nil }
     }
     nonisolated static func occupation(_ i: InfosCompte) -> String? {
@@ -739,9 +740,14 @@ final class Magasin {
     func media(_ f: Film, _ v: Version? = nil) -> Media {
         var l = versions(.film(f))
         if let v, let i = l.firstIndex(of: v) { l.insert(l.remove(at: i), at: 0) }
+        // Une autre version choisie à la main passe devant le fichier gardé sur l'iPhone.
+        var cles = f.versions.map { "film-\($0.id)" }
+        if let k = cles.first(where: { fichierLocal($0) != nil }), let gardee = versionLocale(k) {
+            if let v, v.id != gardee { cles = [] } else if let i = l.firstIndex(where: { $0.id == gardee }) { l.insert(l.remove(at: i), at: 0) }
+        }
         // La version choisie, puis une autre en secours si son fichier manque.
         return Media(id: f.cleListe, titre: f.titre, sousTitre: [f.annee.map(String.init), l.count > 1 ? l[0].nom : nil].compactMap { $0 }.joined(separator: " · "), image: f.affiche, contexte: .film(f, l[0]),
-                     flux: telecharge(f.versions.map { "film-\($0.id)" }) + l.prefix(2).flatMap { source?.flux(.film($0)) ?? [] })
+                     flux: telecharge(cles) + l.prefix(2).flatMap { source?.flux(.film($0)) ?? [] })
     }
     func media(_ s: Serie, _ e: Episode, _ tous: [Episode]) -> Media {
         let suite = tous.firstIndex { $0.id == e.id }.map { Array(tous[($0 + 1)...]) } ?? []

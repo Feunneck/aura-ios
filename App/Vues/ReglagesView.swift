@@ -57,7 +57,7 @@ struct ReglagesView: View {
             if !rappels.liste.isEmpty {
                 Section("Mes rappels") {
                     ForEach(rappels.liste) { r in
-                        VStack(alignment: .leading, spacing: 2) { Text(r.titre).fontWeight(.semibold); Text((r.chaque ? "Chaque semaine · " : "") + (r.date?.formatted(.dateTime.weekday(.wide).day().month().locale(fr)) ?? "") + " · " + r.detail).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading, spacing: 2) { Text(r.titre).fontWeight(.semibold); Text((r.chaque ? "Chaque semaine · " : "") + (r.date?.formatted(.dateTime.weekday(.wide).day().month().locale(fr)) ?? "") + " · " + r.detail.replacingOccurrences(of: "Dans deux minutes sur ", with: "")).font(.caption).foregroundStyle(.secondary) }
                     }.onDelete { i in i.map { rappels.liste[$0].id }.forEach(rappels.retirer) }
                 }.listRowBackground(Color.carte)
             }

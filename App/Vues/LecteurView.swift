@@ -11,6 +11,7 @@ struct LecteurView: View {
     @State private var saut: (Int, Int)?
     @State private var fiche: Poste?
     @State private var compte: Int?
+    @State private var enchaine: Task<Void, Never>?
     @State private var chercheSousTitres = false
     @State private var details = false
     /// Liste rapide des chaînes, à droite de l'image en largeur.
@@ -64,8 +65,9 @@ struct LecteurView: View {
         }
         .task(id: lecteur.etat == .fini) {
             guard lecteur.etat == .fini, media?.suivant != nil, magasin.enchainer else { if lecteur.etat == .fini { commandes = true }; return }
-            for n in stride(from: 8, to: 0, by: -1) { compte = n; try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return } }
-            suivant()
+            let t = Task { for n in stride(from: 8, to: 0, by: -1) { compte = n; try? await Task.sleep(for: .seconds(1)); if Task.isCancelled { return } }; suivant() }
+            enchaine = t
+            await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
         }
         .sheet(item: $fiche) { ChaineView(poste: $0) }
         .sheet(isPresented: $details) { InfosLecture() }
@@ -100,8 +102,12 @@ struct LecteurView: View {
                 VStack(spacing: 8) { Image(systemName: "waveform").font(.system(size: 30, weight: .light)).foregroundStyle(LinearGradient.aura); Text("Son seulement").font(.headline); Text("Cette chaîne n'envoie pas d'image pour le moment.").font(.footnote).foregroundStyle(.white.opacity(0.65)) }
                     .foregroundStyle(.white).opacity(commandes ? 0.25 : 1).allowsHitTesting(false)
             }
+            if lecteur.exterieur {
+                VStack(spacing: 8) { Image(systemName: "airplay.video").font(.system(size: 34, weight: .light)).foregroundStyle(LinearGradient.aura); Text("Lecture sur AirPlay").font(.headline) }
+                    .foregroundStyle(.white).opacity(commandes ? 0.25 : 1).allowsHitTesting(false)
+            }
             if lecteur.pauseEnregistree { pauseDirect(couche) }
-            SousTitresPoses(bas: commandes ? (couche ? 96 : 74) : (couche ? 26 : 10))
+            SousTitresPoses(bas: (commandes ? (couche ? 96 : 74) : (couche ? 26 : 10)) + (lecteur.passage == nil ? 0 : 58))
             HStack(spacing: 0) { zone(-10); zone(10) }.ignoresSafeArea()
             if let (sens, n) = saut {
                 Label("\(n) s", systemImage: sens < 0 ? "gobackward" : "goforward").font(.title3.weight(.bold)).padding(16).background(.black.opacity(0.5), in: Capsule())
@@ -263,7 +269,7 @@ struct LecteurView: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Épisode suivant dans \(compte) s").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7))
                 Text("\(n.code) · \(n.titre)").font(.headline).lineLimit(2)
-                HStack { BoutonLecture(texte: "Lire") { suivant() }; Button("Fermer") { lecteur.arreter() }.font(.headline).foregroundStyle(.white).frame(minWidth: 90, minHeight: 50) }
+                HStack { BoutonLecture(texte: "Lire") { suivant() }; Button("Annuler") { enchaine?.cancel(); enchaine = nil; compte = nil; commandes = true }.font(.headline).foregroundStyle(.white).frame(minWidth: 90, minHeight: 50) }
             }.padding(16).frame(width: 320).background(Color.carte, in: RoundedRectangle(cornerRadius: 20)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(20)
         }
     }

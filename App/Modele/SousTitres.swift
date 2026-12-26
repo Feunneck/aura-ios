@@ -36,6 +36,11 @@ enum Srt {
     private static func nettoyer(_ l: String) -> String {
         l.replacingOccurrences(of: #"<[^>]*>|\{\\[^}]*\}"#, with: "", options: .regularExpression).replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespaces)
     }
+    /// Le format que la télé comprend.
+    static func vtt(_ l: [Replique], decalage: Double) -> String {
+        func h(_ t: Double) -> String { let m = Int((max(0, t) * 1000).rounded()); return String(format: "%02d:%02d:%02d.%03d", m / 3_600_000, m / 60_000 % 60, m / 1000 % 60, m % 1000) }
+        return "WEBVTT\nX-TIMESTAMP-MAP=LOCAL:00:00:00.000,MPEGTS:0\n\n" + l.filter { $0.fin + decalage > 0 }.map { "\(h($0.debut + decalage)) --> \(h($0.fin + decalage))\n\($0.texte)\n\n" }.joined()
+    }
     /// Ce qui se dit à cet instant ; la liste est triée, la recherche est immédiate même dix fois par seconde.
     static func a(_ t: Double, _ l: [Replique]) -> String? {
         var bas = 0, haut = l.count

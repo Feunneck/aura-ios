@@ -51,8 +51,9 @@ struct TelechargementsView: View {
         List {
             if t.liste.isEmpty { Vide(icone: "arrow.down.circle", titre: "Rien de téléchargé", texte: "Touche « Télécharger » sur un film ou un épisode pour le regarder sans connexion.").listRowBackground(Color.clear).listRowSeparator(.hidden) }
             else {
-                Section { ForEach(t.liste) { ligne($0) }.onDelete { i in i.map { t.liste[$0].id }.forEach(t.retirer) } } footer: { Text("\(Self.taille(t.place)) sur cet iPhone. Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
+                Section { ForEach(t.liste) { ligne($0) }.onDelete { i in i.map { t.liste[$0].id }.forEach(t.retirer) } } footer: { Text((t.place > 0 ? "\(Self.taille(t.place)) sur cet iPhone. " : "") + "Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
             }
+            if t.liste.count(where: { $0.etat == .erreur }) > 1 { Button { t.toutRelancer() } label: { Label("Tout relancer", systemImage: "arrow.clockwise") }.listRowBackground(Color.carte) }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             if t.attendWifi, t.liste.contains(where: { $0.etat == .encours || $0.etat == .attente }) { Label("Tu es en données cellulaires : désactive « Wi-Fi seulement » pour télécharger maintenant.", systemImage: "antenna.radiowaves.left.and.right").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans AltStore ou l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
@@ -83,7 +84,7 @@ struct TelechargementsView: View {
         }
     }
     private func enCours(_ x: Telecharge) -> String {
-        if telechargements.attendWifi { return "En attente du Wi-Fi" }
+        if telechargements.attendWifi { return "Attend le Wi-Fi" }
         if !Reseau.partage.enLigne { return "En attente du réseau" }
         let t = x.total > 0 ? "\(Self.taille(x.octets)) sur \(Self.taille(x.total))" : Self.taille(x.octets)
         return telechargements.vitesse.map { "\(t) · \(Self.taille(Int64($0)))/s" } ?? (x.octets > 0 ? "\(t) · en attente du serveur" : "Connexion au serveur…")
@@ -181,7 +182,8 @@ struct SousTitresPoses: View {
     @Environment(Lecteur.self) private var lecteur
     let bas: CGFloat
     var body: some View {
-        if !lecteur.repliques.isEmpty {
+        // Une piste du fichier choisie dans le menu remplace celle-ci.
+        if !lecteur.repliques.isEmpty, lecteur.texteChoisi == nil {
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                 if let t = Srt.a(lecteur.instant - lecteur.decalage, lecteur.repliques) {
                     Text(t).font(.system(size: 19, weight: .semibold)).multilineTextAlignment(.center).foregroundStyle(.white).shadow(color: .black, radius: 1).shadow(color: .black, radius: 3)

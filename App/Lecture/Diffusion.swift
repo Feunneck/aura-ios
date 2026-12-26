@@ -1,3 +1,4 @@
+import ActivityKit
 import AVFoundation
 import GoogleCast
 import Observation
@@ -39,6 +40,18 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         return true
     }
 
+    /// Secondes avant l'épisode suivant ; nil si rien n'est prévu.
+    private(set) var compte: Int?
+    @ObservationIgnored private var enchainement: Task<Void, Never>?
+    @ObservationIgnored var enchaineVoulu: () -> Bool = { true }
+    @ObservationIgnored var enchainer: ((Media) -> Void)?
+    /// Ce que dit le fournisseur quand rien ne démarre : abonnement expiré, écrans pris.
+    @ObservationIgnored var diagnostiquer: () async -> (texte: String, sur: Bool)? = { nil }
+    @ObservationIgnored var langue: () -> (audio: String, texte: String) = { ("vf", "non") }
+    @ObservationIgnored private var langueReglee = false
+    @ObservationIgnored private var sousTitre = false
+    @ObservationIgnored private var activite: Activity<ActiviteTele>?
+    @ObservationIgnored private var montre: ActiviteTele.ContentState?
     @ObservationIgnored var surConnexion: (() -> Void)?
     /// Libère l'abonnement (téléchargement en cours) ; vrai si une connexion vient d'être coupée.
     @ObservationIgnored var avantReseau: () -> Bool = { false }
@@ -68,15 +81,30 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     }
     #if targetEnvironment(simulator)
     /// Le simulateur n'a pas de télé : montre seulement l'écran de la télécommande.
-    func simuler(_ m: Media) { connecte = true; appareil = "Télé du salon"; media = m; etat = .lecture; position = 1504; duree = m.enDirect ? nil : 6780; telecommande = true }
+    func simuler(_ m: Media) { connecte = true; appareil = "Télé du salon"; media = m; etat = .lecture; position = 1504; duree = m.enDirect ? nil : 6780; telecommande = true; montrer() }
     #endif
     func brancher() {
+        for a in Activity<ActiviteTele>.activities { Task { await a.end(nil, dismissalPolicy: .immediate) } }
+        GesteTele.agir = { [weak self] g in
+            guard let self, self.media != nil else { return }
+            switch g { case .pause: self.pauseOuLecture(); case .reculer: self.sauter(-10); case .avancer: self.sauter(10) }
+        }
         GCKCastContext.sharedInstance().sessionManager.add(self)
         // Un appel coupe le silence qui garde le relais éveillé : on le relance aussitôt après.
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
-            guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
+            guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else {
+                // Pendant l'appel, iOS accorde encore un moment à l'appli : la télé fait des réserves.
+                MainActor.assumeIsolated { if let self, self.connecte, self.media != nil { self.tenir() } }
+                return
+            }
             MainActor.assumeIsolated { if let self, (self.connecte && self.media != nil) || self.enSursis { self.veilleuse.eteindre(); self.veilleuse.allumer() } }
         }
+    }
+    private func tenir() {
+        let app = UIApplication.shared
+        var id = UIBackgroundTaskIdentifier.invalid
+        id = app.beginBackgroundTask { app.endBackgroundTask(id); id = .invalid }
+        Task { try? await Task.sleep(for: .seconds(25)); if id != .invalid { app.endBackgroundTask(id); id = .invalid } }
     }
     private var session: GCKCastSession? { GCKCastContext.sharedInstance().sessionManager.currentCastSession }
     private var client: GCKRemoteMediaClient? { session?.remoteMediaClient }
@@ -113,7 +141,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
                     return
                 }
                 guard self.aLu, self.etat != .fini else { return }
-                if s?.idleReason == .finished || self.duree.map({ self.position > $0 - 30 }) == true { self.noterPosition(fin: true); self.etat = .fini; self.veilleuse.eteindre() }
+                if s?.idleReason == .finished || self.duree.map({ self.position > $0 - 30 }) == true { self.terminer() }
                 else if meme?.pause == true { self.etat = .pause }
                 else { self.relancer() }
                 return
@@ -124,13 +152,14 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     private func fermee(coupure: Bool = false) {
         // Une reconnexion ratée ne doit pas couper ce que la télé lit encore à travers l'iPhone.
         if enSursis, media == nil { return }
-        noterPosition()
+        noterPosition(); annulerSuite()
         let a = appareilId
         perdu = coupure && aLu && etat != .fini ? media.flatMap { $0.flux.isEmpty ? nil : ($0, $0.enDirect ? 0 : position, plan, rang, etat == .pause, a, .now, duree) } : nil
         servi = .now
         debit = nil
         connecte = false; media = nil; plan = []; etat = .repos; telecommande = false; pistes = []; textes = []
         for t in [garde, envoi, horloge] { t?.cancel() }
+        montrer()
         guard perdu != nil else { relais.arreter(); veilleuse.eteindre(); return }
         enSursis = true; veilleuse.allumer()
         // Tant que la télé continue de se servir, l'iPhone la sert.
@@ -158,7 +187,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
 
     /// `apresLecture` : l'iPhone vient de fermer un flux du même abonnement.
     func envoyer(_ m: Media, a position: Double = 0, apresLecture: Bool = false) {
-        noterPosition()
+        noterPosition(); annulerSuite()
         if apresLecture { libre = ProcessInfo.processInfo.systemUptime + 0.8 }
         media = m; plan = EnvoiTele.plan(m, direct: UserDefaults.standard.bool(forKey: "castDirect")); rang = 0; depart = position; self.position = position; duree = nil; derniereNote = position
         telecommande = true
@@ -167,11 +196,14 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     func completer(_ m: Media) { if media?.id == m.id { media = m } }
     func reessayer() { if media != nil { rang = 0; essayer() } }
     private func essayer() {
-        garde?.cancel(); envoi?.cancel(); aLu = false; essaiRequete = -1; etat = .chargement; pistes = []; textes = []
+        garde?.cancel(); envoi?.cancel(); aLu = false; langueReglee = false; essaiRequete = -1; etat = .chargement; pistes = []; textes = []
         guard let media, let client else { return }
         guard plan.indices.contains(rang) else {
             etat = .erreur(parIPhone && Relais.adresseWifi() == nil ? "Ton iPhone n'est pas sur un Wi-Fi : connecte-le au même réseau que la télé." : media.enDirect ? "La télé n'arrive pas à lire cette chaîne." : "La télé n'arrive pas à lire ce format.")
-            relais.arreter(); veilleuse.eteindre(); return
+            relais.arreter(); veilleuse.eteindre()
+            // Le fournisseur sait peut-être pourquoi : un abonnement expiré n'a rien à voir avec la télé.
+            if !fichier { let id = media.id; Task { if let d = await diagnostiquer(), self.media?.id == id, case .erreur = etat { etat = .erreur(d.texte) } } }
+            return
         }
         let e = plan[rang], essai = rang
         parIPhone = e.parIPhone; fichier = e.url.isFileURL
@@ -183,10 +215,16 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         envoi = Task { [weak self] in
             if attente > 0 { try? await Task.sleep(for: .seconds(attente)) }
             guard let self, !Task.isCancelled else { return }
-            var url = e.url
+            var url = e.url, texte: URL?
+            let (l, dec) = media.enDirect ? ([], 0) : RangementSousTitres.lire(media.id), ajout = l.isEmpty ? nil : Srt.vtt(l, decalage: dec)
+            self.sousTitre = ajout != nil
             if e.parIPhone {
-                guard let h = Relais.adresseWifi(), let u = await self.relais.servir(e.url, hote: h) else { self.suivant(essai); return }
+                guard let h = Relais.adresseWifi() else { self.suivant(essai); return }
+                let u = e.decoupe ? await self.relais.decouper(e.url, francais: self.langue().audio == "vf", ajout: ajout, hote: h) : await self.relais.servir(e.url, hote: h)
+                guard let u, !Task.isCancelled else { if !Task.isCancelled { self.suivant(essai) }; return }
                 url = u
+                // À côté d'un fichier, les sous-titres forment une piste à part ; dans les morceaux, ils y sont déjà.
+                if let ajout, e.format != .hls, !media.enDirect { texte = await self.relais.poser(ajout, hote: h) }
             } else { self.relais.arreter() }
             self.veilleuse.allumer()
             guard !Task.isCancelled else { return }
@@ -194,11 +232,14 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
             i.contentID = url.absoluteString
             i.contentType = e.type
             i.streamType = media.enDirect ? .live : .buffered
-            if e.format == .hls { i.hlsSegmentFormat = .TS; i.hlsVideoSegmentFormat = .MPEG2_TS }
+            if e.decoupe { i.hlsSegmentFormat = .FMP4; i.hlsVideoSegmentFormat = .FMP4 }
+            else if e.format == .hls { i.hlsSegmentFormat = .TS; i.hlsVideoSegmentFormat = .MPEG2_TS }
+            if let texte { i.mediaTracks = [GCKMediaTrack(identifier: 900, contentIdentifier: texte.absoluteString, contentType: "text/vtt", type: .text, textSubtype: .subtitles, name: "Ajoutés dans Aura", languageCode: "fr", customData: nil)] }
             i.metadata = Self.habillage(media)
             let r = GCKMediaLoadRequestDataBuilder()
             r.mediaInformation = i.build()
             r.autoplay = true
+            if texte != nil { r.activeTrackIDs = [900] }
             if !media.enDirect, self.depart > 0 { r.startTime = self.depart }
             self.essaiRequete = essai
             self.requete = client.loadMedia(with: r.build())
@@ -247,7 +288,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         case .paused: garde?.cancel(); etat = .pause
         case .buffering, .loading: etat = .chargement
         case .idle:
-            if s.idleReason == .finished { noterPosition(fin: true); etat = .fini; veilleuse.eteindre() }
+            if s.idleReason == .finished { terminer() }
             if s.idleReason == .error { if aLu { aLu = false; if media?.enDirect == false { depart = position }; essayer() } else { suivant(essaiRequete) } }
         default: break
         }
@@ -260,6 +301,55 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         }
         pistes = noms(.audio); textes = noms(.text)
         actives = Set((s.activeTrackIDs ?? []).map(\.intValue))
+        reglerLangue()
+        montrer()
+    }
+    /// Comme sur l'iPhone : la langue et les sous-titres préférés, une fois par lecture.
+    private func reglerLangue() {
+        guard !langueReglee, etat == .lecture, media?.id != "tele", !pistes.isEmpty || !textes.isEmpty else { return }
+        langueReglee = true
+        let l = langue(); var a = actives
+        if pistes.count > 1, let p = pistes.first(where: { Lecteur.francaise($0) == (l.audio == "vf") }) { a.subtract(pistes.map(\.id)); a.insert(p.id) }
+        let voulu = sousTitre ? textes.first { $0.nom.hasPrefix("Ajoutés") } : l.texte == "fr" ? textes.first(where: Lecteur.francaise) : nil
+        a.subtract(textes.map(\.id)); if let voulu { a.insert(voulu.id) }
+        if a != actives { client?.setActiveTrackIDs(a.map { NSNumber(value: $0) }) }
+    }
+
+    // MARK: fin et enchaînement
+
+    /// L'appli reste éveillée jusqu'au départ de l'épisode suivant, même iPhone verrouillé.
+    private func terminer() {
+        guard etat != .fini else { return }
+        noterPosition(fin: true); etat = .fini
+        guard let m = media, m.suivant != nil, enchaineVoulu(), enchainer != nil else { veilleuse.eteindre(); montrer(); return }
+        enchainement?.cancel()
+        enchainement = Task { [weak self] in
+            for n in stride(from: 6, to: 0, by: -1) {
+                self?.compte = n
+                try? await Task.sleep(for: .seconds(1))
+                if Task.isCancelled { return }
+            }
+            guard let self else { return }
+            self.compte = nil; self.enchainement = nil
+            if self.connecte, self.etat == .fini, self.media?.id == m.id { self.enchainer?(m) }
+        }
+    }
+    func annulerSuite() { if enchainement != nil { enchainement?.cancel(); enchainement = nil; compte = nil; if etat == .fini { veilleuse.eteindre(); montrer() } } }
+
+    // MARK: écran verrouillé
+
+    private func montrer() {
+        guard connecte, let m = media, compte != nil || etat != .fini, etat != .repos, !{ if case .erreur = etat { true } else { false } }() else {
+            if let a = activite { activite = nil; montre = nil; Task { await a.end(nil, dismissalPolicy: .immediate) } }
+            return
+        }
+        let e = ActiviteTele.ContentState(titre: m.titre, detail: m.sousTitre, enPause: etat == .pause, charge: etat == .chargement || etat == .fini, position: position, duree: m.enDirect ? nil : duree)
+        // iOS fait avancer la barre : on ne le dérange que pour un vrai changement.
+        if let v = montre, v.titre == e.titre, v.detail == e.detail, v.enPause == e.enPause, v.charge == e.charge, v.duree == e.duree, abs((v.enPause || v.charge ? v.position : e.releve.timeIntervalSince(v.debut)) - e.position) < 4 { return }
+        montre = e
+        let c = ActivityContent(state: e, staleDate: nil)
+        if let a = activite { Task { await a.update(c) } }
+        else if ActivityAuthorizationInfo().areActivitiesEnabled, UIApplication.shared.applicationState != .background { activite = try? Activity.request(attributes: ActiviteTele(appareil: appareil), content: c) }
     }
     private func suivre() {
         horloge?.cancel()
@@ -277,6 +367,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
                 guard self.etat == .lecture, let c = self.client else { continue }
                 let p = c.approximateStreamPosition()
                 if p.isFinite { self.position = p }
+                self.montrer()
                 if abs(self.position - self.derniereNote) > 60 { self.noterPosition() }
             }
         }
@@ -289,10 +380,14 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
     // MARK: commandes
 
     func pauseOuLecture() {
+        if etat == .fini { revoir(); return }
         guard etat == .pause else { client?.pause(); return }
         // La télé a tout oublié pendant une coupure : lecture veut dire recommencer là où l'on était.
         if let m = media, !m.flux.isEmpty, client?.mediaStatus.map({ $0.playerState == .idle || $0.playerState == .unknown }) ?? true { relancer() } else { client?.play() }
     }
+    var icone: String { switch etat { case .pause: "play.fill"; case .fini: "arrow.counterclockwise"; default: "pause.fill" } }
+    var geste: String { switch etat { case .pause: "Lecture"; case .fini: "Revoir"; default: "Pause" } }
+    func revoir() { guard let m = media, !m.flux.isEmpty else { return }; annulerSuite(); depart = 0; position = 0; rang = 0; essayer() }
     func allerA(_ s: Double) {
         let o = GCKMediaSeekOptions(); o.interval = max(0, s)
         position = o.interval; client?.seek(with: o)

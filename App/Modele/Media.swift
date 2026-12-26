@@ -26,14 +26,24 @@ struct EnvoiTele: Hashable, Sendable {
     let type: String
     let format: Flux.Format
     let parIPhone: Bool
+    /// MKV téléchargé, présenté à la télé en petits morceaux, son converti si besoin.
+    var decoupe = false
 
+    /// Un MKV au son courant part tel quel. Avec du Dolby, plusieurs langues ou des sous-titres, la télé a besoin d'aide.
+    private static func local(_ f: Flux) -> [EnvoiTele] {
+        let brut = EnvoiTele(url: f.url, type: f.format == .mkv ? "video/x-matroska" : "video/mp4", format: f.format, parIPhone: true)
+        guard f.format == .mkv, let m = Matroska(f.url) else { return [brut] }
+        let aide = EnvoiTele(url: f.url, type: "application/x-mpegURL", format: .hls, parIPhone: true, decoupe: true)
+        let simple = m.sons.count <= 1 && m.textes.isEmpty && m.sons.allSatisfy { Decoupage.sonCourant($0.codec) }
+        return simple ? [brut, aide] : [aide, brut]
+    }
     /// D'abord l'adresse directe (l'iPhone peut alors être éteint), puis par l'iPhone, qui ajoute les autorisations
     /// que le Chromecast exige et que beaucoup de serveurs oublient.
     /// Sauf réglage contraire, tout passe par l'iPhone : l'adresse directe donnerait les identifiants à la télé et au réseau.
     static func plan(_ m: Media, direct: Bool = false) -> [EnvoiTele] {
         var directs: [EnvoiTele] = [], relais: [EnvoiTele] = [], secours: [EnvoiTele] = [], vus = Set<URL>()
         // Un fichier téléchargé passe devant : l'iPhone l'envoie par le Wi-Fi, sans toucher à internet.
-        let locaux = m.flux.first { $0.url.isFileURL && ($0.format == .mp4 || $0.format == .mkv) }.map { [EnvoiTele(url: $0.url, type: $0.format == .mkv ? "video/x-matroska" : "video/mp4", format: $0.format, parIPhone: true)] } ?? []
+        let locaux = m.flux.first { $0.url.isFileURL && ($0.format == .mp4 || $0.format == .mkv) }.map { local($0) } ?? []
         for f in m.flux where !f.url.isFileURL && vus.insert(f.url).inserted {
             switch f.format {
             case .hls:

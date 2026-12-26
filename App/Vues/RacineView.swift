@@ -35,12 +35,6 @@ struct RacineView: View {
         .overlay { MiniLecteur() }
         .fullScreenCover(isPresented: $lecteur.presente) { LecteurView() }
         .sheet(isPresented: $diffusion.telecommande) { TelecommandeView() }
-        .task(id: diffusion.etat == .fini) {
-            // La télé enchaîne les épisodes, comme l'iPhone.
-            guard diffusion.etat == .fini, let m = diffusion.media, m.suivant != nil else { return }
-            try? await Task.sleep(for: .seconds(5))
-            if !Task.isCancelled { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m) }
-        }
         // Un mini-lecteur oublié en pause garderait la seule connexion de l'abonnement.
         .task(id: "\(lecteur.mini)-\(lecteur.etat)-\(lecteur.enDiffere)") {
             // Le direct en pause s'enregistre : on lui laisse son heure et demie.
@@ -49,8 +43,9 @@ struct RacineView: View {
             try? await Task.sleep(for: .seconds(limite))
             if !Task.isCancelled { lecteur.arreter() }
         }
-        .task(id: lecteur.mini && lecteur.etat == .fini) {
-            guard lecteur.mini, lecteur.etat == .fini, let m = lecteur.media else { return }
+        // Dans la fenêtre flottante aussi : l'épisode suivant part, ou la fenêtre se ferme.
+        .task(id: !lecteur.presente && lecteur.etat == .fini) {
+            guard !lecteur.presente, lecteur.etat == .fini, let m = lecteur.media else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             if m.suivant != nil, magasin.enchainer { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant(m, reduit: true) } else { lecteur.arreter() }

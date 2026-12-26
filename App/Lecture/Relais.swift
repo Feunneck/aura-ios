@@ -14,6 +14,10 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var enPause: [ObjectIdentifier: Client] = [:]
     private var fichiers: [ObjectIdentifier: NWConnection] = [:]
     private var session: URLSession!
+    private var decoupage: Decoupage?
+    private var sousTitres: Data?
+    /// Lire et convertir un morceau prend un instant : jamais sur la file du réseau.
+    private let atelier = DispatchQueue(label: "io.aura.lecteur.atelier", qos: .userInitiated)
 
     init(configuration: URLSessionConfiguration = .ephemeral) {
         super.init()
@@ -30,6 +34,27 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         guard url.isFileURL || url.scheme?.hasPrefix("http") == true else { return nil }
         let c = file.sync { Manifeste.chemin(jeton, guichet.numero(url), url) }
         return URL(string: "http://\(hote):\(port)" + c)
+    }
+    /// Un MKV téléchargé, présenté en morceaux ; nil si ce fichier ne s'y prête pas.
+    func decouper(_ url: URL, francais: Bool, ajout: String?, hote: String) async -> URL? {
+        guard let port = await demarrer() else { return nil }
+        let d = await withCheckedContinuation { (s: CheckedContinuation<Decoupage?, Never>) in
+            atelier.async {
+                let d = Matroska(url).flatMap { Decoupage($0, francais: francais, conversion: SonTele.conversion) }
+                d?.ajout = ajout
+                // Le premier morceau de chaque son est essayé tout de suite : mieux vaut changer de méthode ici que devant une télé muette.
+                s.resume(returning: d.flatMap { $0.pret ? $0 : nil })
+            }
+        }
+        guard let d else { return nil }
+        let j = file.sync { decoupage = d; return jeton }
+        return URL(string: "http://\(hote):\(port)/\(j)/d/film.m3u8")
+    }
+    /// Des sous-titres ajoutés dans Aura, à côté d'un film.
+    func poser(_ vtt: String, hote: String) async -> URL? {
+        guard let port = await demarrer() else { return nil }
+        let j = file.sync { sousTitres = Data(vtt.utf8); return jeton }
+        return URL(string: "http://\(hote):\(port)/\(j)/s/sous.vtt")
     }
     private func demarrer() async -> UInt16? {
         await withCheckedContinuation { suite in
@@ -59,7 +84,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     }
     func arreter() {
         file.async {
-            self.ecoute?.cancel(); self.ecoute = nil; self.jeton = ""; self.guichet = Guichet()
+            self.ecoute?.cancel(); self.ecoute = nil; self.jeton = ""; self.guichet = Guichet(); self.decoupage = nil; self.sousTitres = nil
             self.toutLacher()
             for c in self.fichiers.values { c.cancel() }
             self.fichiers = [:]
@@ -96,6 +121,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         guard mots.count >= 2 else { c.cancel(); return }
         if mots[0] == "OPTIONS" { repondre(c, 204, ["Content-Length": "0"]); return }
         let p = mots[1].split(separator: "/").map(String.init)
+        if ["GET", "HEAD"].contains(mots[0]), p.count == 3, !jeton.isEmpty, p[0] == jeton, p[1] == "d" || p[1] == "s" { servirMorceau(c, p[1] == "d", p[2], tete: mots[0] == "HEAD"); return }
         guard ["GET", "HEAD"].contains(mots[0]), p.count >= 2, !jeton.isEmpty, p[0] == jeton, let url = guichet.adresse(p[1]) else { repondre(c, 404, ["Content-Length": "0"]); return }
         if url.isFileURL { servirFichier(c, url, tete: mots[0] == "HEAD", bornes: lignes.first { $0.lowercased().hasPrefix("range:") }); return }
         var r = URLRequest(url: url)
@@ -143,6 +169,20 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     var enAvance: Bool { file.sync { !fichiers.isEmpty || clients.values.contains { $0.enAttente > 2_000_000 } } }
     /// Une nouvelle tentative ne doit pas trouver la précédente encore branchée au fournisseur.
     func couper() { file.async { self.toutLacher() } }
+    private func servirMorceau(_ c: NWConnection, _ film: Bool, _ nom: String, tete seule: Bool) {
+        let d = decoupage, s = sousTitres, n = ObjectIdentifier(c)
+        fichiers[n] = c
+        c.stateUpdateHandler = { [weak self] e in switch e { case .failed, .cancelled: self?.fichiers[n] = nil; default: break } }
+        atelier.async { [weak self] in
+            let r = film ? d?.reponse(nom) : s.map { ("text/vtt", $0) }
+            self?.file.async {
+                guard let self, self.fichiers[n] != nil else { c.cancel(); return }
+                guard let r else { self.repondre(c, 404, ["Content-Length": "0"]); return }
+                self.recus += r.1.count
+                self.repondre(c, 200, ["Content-Type": r.0, "Cache-Control": "no-store", "Content-Length": "\(r.1.count)"], seule ? Data() : r.1)
+            }
+        }
+    }
     /// Un film téléchargé, lu par petits morceaux au rythme de la télé.
     private func servirFichier(_ c: NWConnection, _ u: URL, tete seule: Bool, bornes ligne: String?) {
         guard let f = try? FileHandle(forReadingFrom: u), let fin = try? f.seekToEnd(), fin > 0 else { repondre(c, 404, ["Content-Length": "0"]); return }

@@ -209,6 +209,8 @@ struct ChaineView: View {
                     ForEach(duJour) { ligne($0).id($0.id) }
                 }.padding(18)
             }
+            // Une bande sous la croix : ce qui défile ne passe plus dessous.
+            .safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: 44).background(.ultraThinMaterial).mask { LinearGradient(stops: [.init(color: .black, location: 0.7), .init(color: .clear, location: 1)], startPoint: .top, endPoint: .bottom) }.allowsHitTesting(false) }
             .task {
                 programmes = await magasin.grille(poste); charge = true
                 // La liste se mesure au fur et à mesure : un second passage tombe juste.
@@ -222,7 +224,7 @@ struct ChaineView: View {
         // La grille s'ouvre sur l'heure en cours : glisser la fait défiler, ce bouton la ferme.
         .overlay(alignment: .topTrailing) {
             Button { fermer() } label: { Image(systemName: "xmark").font(.system(size: 14, weight: .bold)).foregroundStyle(.white).frame(width: 34, height: 34).background(Color.carte, in: Circle()).overlay { Circle().strokeBorder(.white.opacity(0.18), lineWidth: 1) }.frame(width: 48, height: 48).contentShape(Rectangle()) }
-                .buttonStyle(Enfonce()).padding(.top, 10).padding(.trailing, 8).accessibilityLabel("Fermer").accessibilityIdentifier("fermer-fiche")
+                .buttonStyle(Enfonce()).padding(.top, 4).padding(.trailing, 8).accessibilityLabel("Fermer").accessibilityIdentifier("fermer-fiche")
         }
         .background { FondAura() }.presentationDetents([.large]).presentationDragIndicator(.visible)
     }

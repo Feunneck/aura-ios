@@ -340,6 +340,48 @@ final class AuraTests: XCTestCase {
         t.adresse = { _ in URL(string: "http://127.0.0.1:\(port)/absent.mp4")! }
         t.ajouter(x); try await attendre(10) { t.liste.first?.etat == .erreur }; XCTAssertEqual(t.liste.first?.etat, .erreur); t.retirer("film-100")
     }
+    /// Un MKV au son Dolby arrive sur la télé en AAC : bons canaux, bonne heure, aucun trou entre les morceaux.
+    func testSonDolbyPourLaTele() throws {
+        let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv")), m = try XCTUnwrap(Matroska(u))
+        let d = try XCTUnwrap(Decoupage(m, conversion: SonTele.conversion)); XCTAssertTrue(d.pret)
+        XCTAssertEqual(m.sons.map { SonTele.canaux(m.octets(premier(m, $0.numero)), $0.codec, 2) }.prefix(2), [6, 6])
+        for n in 0..<2 {
+            var t = try XCTUnwrap(d.reponse("a\(n).mp4")).corps
+            for k in 0..<d.nombre { t += try XCTUnwrap(d.reponse("a\(n)-\(k).m4s")).corps }
+            let f = URL.temporaryDirectory.appending(path: "son-\(UUID().uuidString).m4a"); try t.write(to: f); defer { try? FileManager.default.removeItem(at: f) }
+            let l = try AVAudioFile(forReading: f), b = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: l.processingFormat, frameCapacity: AVAudioFrameCount(l.length))); try l.read(into: b)
+            let v = try XCTUnwrap(b.floatChannelData), nb = Int(b.frameLength), r = l.processingFormat.sampleRate
+            XCTAssertEqual(l.processingFormat.channelCount, 2)
+            func force(_ c: Int, _ a: Double, _ z: Double) -> Float { let i = Int(a * r), j = min(nb, Int(z * r)); return j > i ? (stride(from: i, to: j, by: 1).reduce(Float(0)) { $0 + v[c][$1] * v[c][$1] } / Float(j - i)).squareRoot() : 0 }
+            let seuil: Float = 0.05, debut = stride(from: 2.5, to: 3.5, by: 0.002).first { force(0, $0, $0 + 0.004) > seuil } ?? 0
+            let creux = stride(from: 3.2, to: Double(nb) / r - 0.2, by: 0.01).map { force(0, $0, $0 + 0.01) }.min() ?? 0
+            print("DOLBY \(n) : gauche seule \(force(0, 1.2, 1.8)) / \(force(1, 1.2, 1.8)), centre \(force(0, 4, 5)) / \(force(1, 4, 5)), arrivée \(debut) s, creux \(creux), durée \(Double(nb) / r)")
+            XCTAssertGreaterThan(force(0, 1.2, 1.8), 0.15); XCTAssertLessThan(force(1, 1.2, 1.8), 0.02)
+            XCTAssertGreaterThan(force(0, 4, 5), 0.1); XCTAssertEqual(force(0, 4, 5), force(1, 4, 5), accuracy: 0.02)
+            XCTAssertEqual(debut, 3, accuracy: 0.03); XCTAssertGreaterThan(creux, 0.1); XCTAssertEqual(Double(nb) / r, 14, accuracy: 0.2)
+        }
+    }
+    private func premier(_ m: Matroska, _ n: Int) -> Range<Int> { var r = 0..<0; m.parcourir(m.reperes[0].groupe) { b, _ in if b.piste == n { r = b.images[0]; return false }; return true }; return r }
+    /// Le même film, servi comme à la télé et lu par le lecteur d'Apple : image, deux langues, sous-titres, avance rapide.
+    @MainActor func testMkvEnMorceaux() async throws {
+        let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv")), r = Relais(); defer { r.arreter() }
+        let servi = await r.decouper(u, francais: true, ajout: Srt.vtt([Replique(debut: 1, fin: 2, texte: "Ajouté")], decalage: 0.5), hote: "127.0.0.1"), a = try XCTUnwrap(servi)
+        let (liste, _) = try await URLSession.shared.data(from: a); let texte = String(decoding: liste, as: UTF8.self)
+        XCTAssertTrue(texte.contains("Ajoutés dans Aura")); XCTAssertFalse(a.absoluteString.contains("dolby"))
+        let (v, _) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "sous.vtt")); XCTAssertTrue(String(decoding: v, as: UTF8.self).contains("00:00:01.500 --> 00:00:02.500"))
+        let (_, non) = try await URLSession.shared.data(from: a.deletingLastPathComponent().appending(path: "a9-0.m4s")); XCTAssertEqual((non as? HTTPURLResponse)?.statusCode, 404)
+        let p = AVPlayer(url: a), w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)), c = AVPlayerLayer(player: p); c.frame = w.bounds; w.layer.addSublayer(c); w.isHidden = false
+        p.isMuted = true; p.play()
+        for _ in 0..<150 where p.currentTime().seconds < 2 { try await Task.sleep(for: .milliseconds(100)) }
+        let i = try XCTUnwrap(p.currentItem), sons = try await i.asset.loadMediaSelectionGroup(for: .audible), duree = try await i.asset.load(.duration).seconds
+        print("MORCEAUX : \(i.status.rawValue) \(String(describing: i.error)), position \(p.currentTime().seconds), durée \(duree), sons \(sons?.options.map(\.displayName) ?? []), image \(c.isReadyForDisplay)")
+        XCTAssertGreaterThan(p.currentTime().seconds, 1.9); XCTAssertEqual(duree, 14, accuracy: 0.3); XCTAssertEqual(sons?.options.count, 3); XCTAssertTrue(c.isReadyForDisplay)
+        await p.seek(to: CMTime(seconds: 9, preferredTimescale: 600))
+        for _ in 0..<80 where p.currentTime().seconds < 10 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertGreaterThan(p.currentTime().seconds, 9.9); p.pause()
+        let plan = EnvoiTele.plan(Media(id: "film-1", titre: "", sousTitre: "", image: nil, contexte: .externe(direct: false), flux: Magasin.locaux(u)))
+        XCTAssertEqual(plan.map(\.decoupe), [true, false])
+    }
     func testPlage() {
         XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.0, 100); XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.1, 1000)
         XCTAssertEqual(Ecrivain.plage("bytes 0-9/*")?.1, 0); XCTAssertNil(Ecrivain.plage(nil)); XCTAssertNil(Ecrivain.plage("n'importe quoi"))

@@ -226,10 +226,10 @@ struct FicheView: View {
         .buttonStyle(Enfonce()).accessibilityIdentifier("episode-\(e.id)")
         .contextMenu {
             if !telechargements.cles.contains(s.cleEpisode(e.saison, e.numero)) { Button("Télécharger", systemImage: "arrow.down.to.line") { telechargements.ajouter(magasin.media(s, e, d.episodes)) } }
-            Button("Télécharger la saison \(e.saison)", systemImage: "arrow.down.circle") { for x in d.episodes where x.saison == e.saison { telechargements.ajouter(magasin.media(s, x, d.episodes)) } }
+            Button(e.saison == 0 ? "Télécharger les bonus" : "Télécharger la saison \(e.saison)", systemImage: "arrow.down.circle") { for x in d.episodes where x.saison == e.saison { telechargements.ajouter(magasin.media(s, x, d.episodes)) } }
             Button(r?.terminee == true ? "Marquer comme non vu" : "Marquer comme vu", systemImage: "eye") { magasin.marquerVu([e], s, r?.terminee != true, parmi: d.episodes) }
             Button("Marquer vu jusqu'ici", systemImage: "eye.fill") { magasin.marquerVu(d.episodes.filter { $0.saison > 0 && ($0.saison, $0.numero) <= (e.saison, e.numero) }, s, true, parmi: d.episodes) }
-            Button("Marquer la saison \(e.saison) comme vue", systemImage: "checkmark.rectangle.stack") { magasin.marquerVu(d.episodes.filter { $0.saison == e.saison }, s, true, parmi: d.episodes) }
+            Button(e.saison == 0 ? "Marquer les bonus comme vus" : "Marquer la saison \(e.saison) comme vue", systemImage: "checkmark.rectangle.stack") { magasin.marquerVu(d.episodes.filter { $0.saison == e.saison }, s, true, parmi: d.episodes) }
         }
         BoutonTelecharger(id: s.cleEpisode(e.saison, e.numero), lancer: { telechargements.ajouter(magasin.media(s, e, d.episodes)) }, petit: true).padding(.top, 16)
         }

@@ -68,11 +68,17 @@ struct AuraApp: App {
                 diffusion.brancher()
                 Enregistreur.nettoyer()
                 magasin.fichierLocal = { telechargements.local($0) }
+                magasin.versionLocale = { telechargements.trouver($0)?.version?.id }
                 magasin.autreFournisseur = { telechargements.archiver() }
                 telechargements.adresse = { magasin.adresse($0) }
                 lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }
                 diffusion.avantReseau = { telechargements.bloquer(true) }
                 lecteur.diagnostiquer = { await magasin.occupation() }
+                diffusion.diagnostiquer = { await magasin.occupation() }
+                telechargements.diagnostiquer = { await magasin.occupation() }
+                diffusion.langue = { (magasin.langue, magasin.sousTitres) }
+                diffusion.enchaineVoulu = { magasin.enchainer }
+                diffusion.enchainer = { Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion).suivant($0) }
                 lecteur.pauseVoulue = { magasin.pauseDirect }
                 lecteur.sauterSeul = { magasin.sauterGeneriques }
                 lecteur.chercherPassages = { m, d in
@@ -129,6 +135,7 @@ struct AuraApp: App {
             }
             .onChange(of: Reseau.partage.enLigne) {
                 guard Reseau.partage.enLigne, pret else { return }
+                telechargements.relancer()
                 Task { if magasin.erreur != nil, !magasin.occupe() { await magasin.actualiser() } else { await magasin.actualiserSiBesoin() } }
             }
             .onChange(of: enLigne) { telechargements.bloquer(enLigne) }
@@ -199,9 +206,11 @@ struct AuraApp: App {
         if !diffusion.connecte, !relancer, !reduit, lecteur.mini, lecteur.media?.id == m.id, lecteur.enLecture || lecteur.etat == .attente { lecteur.presente = true; return }
         if diffusion.connecte { let lisait = lecteur.media != nil; lecteur.arreter(); diffusion.envoyer(m, a: position, apresLecture: lisait) } else { lecteur.ouvrir(m, a: position, reduit: reduit) }
     }
+    /// Quelques secondes avant l'endroit quitté, pour se remettre dans la scène.
+    private static func elan(_ p: Double?) -> Double { max(0, (p ?? 0) - 5) }
     func poste(_ p: Poste, variante: Int? = nil) { media(magasin.media(p, variante: variante), relancer: variante != nil); magasin.noterVue(p) }
     func rediffusion(_ p: Poste, _ g: Programme) { media(magasin.media(p, rediffusion: g)) }
-    func film(_ f: Film, _ v: Version? = nil, debut: Bool = false) { media(magasin.media(f, v), debut ? 0 : magasin.reprise(film: f)?.position ?? 0, relancer: debut || v != nil) }
+    func film(_ f: Film, _ v: Version? = nil, debut: Bool = false) { media(magasin.media(f, v), debut ? 0 : Self.elan(magasin.reprise(film: f)?.position), relancer: debut || v != nil) }
     /// Même film, autre version, au même endroit.
     func changer(_ f: Film, _ v: Version) {
         magasin.choisir(v, .film(f))
@@ -209,7 +218,7 @@ struct AuraApp: App {
     }
     func episode(_ s: Serie, _ e: Episode, _ tous: [Episode], debut: Bool = false, reduit: Bool = false) {
         let r = magasin.reprise(s, e)
-        media(magasin.media(s, e, tous), debut || r?.terminee == true ? 0 : r?.position ?? 0, reduit: reduit, relancer: debut)
+        media(magasin.media(s, e, tous), debut || r?.terminee == true ? 0 : Self.elan(r?.position), reduit: reduit, relancer: debut)
     }
     /// Reprise depuis l'accueil : la lecture part tout de suite, la suite des épisodes arrive après.
     func reprendre(_ x: Magasin.EnCours) {

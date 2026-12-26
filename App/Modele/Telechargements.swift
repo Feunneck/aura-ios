@@ -48,6 +48,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     /// Octets par seconde ; nil quand rien n'arrive.
     private(set) var vitesse: Double?
     @ObservationIgnored var adresse: (Telecharge) -> URL? = { _ in nil }
+    @ObservationIgnored var diagnostiquer: () async -> (texte: String, sur: Bool)? = { nil }
     @ObservationIgnored private var fond: URLSession!
     @ObservationIgnored private var vive: URLSession!
     @ObservationIgnored private let ecrivain = Ecrivain()
@@ -160,6 +161,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         guard oui != actif else { return }
         actif = oui; essaisFond = 0
         guard pret else { return }
+        if oui { reprendreInterrompus() }
         // Sortie brève (répondre à un message) : la connexion en cours tient encore un peu et rien n'est coupé.
         guard oui else { if tache != nil, sursis > 0 { patienter() } else { recommencer() }; return }
         if courant != nil, attendus.isEmpty { return }
@@ -193,7 +195,6 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func avancer() {
         guard pret, !bloque, courant == nil, let x = liste.first(where: { $0.etat == .attente && $0.id == prefere }) ?? liste.first(where: { $0.etat == .attente }), let u = adresse(x) else { return }
         prefere = nil
-        let libre = (try? dossier.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max
         guard libre > max(500_000_000, x.total - x.octets + 300_000_000) else { changer(x.id) { $0.etat = .erreur; $0.motif = "Plus assez de place sur l'iPhone" }; avancer(); return }
         courant = x.id
         changer(x.id) { $0.etat = .encours; $0.motif = nil }
@@ -207,8 +208,16 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         if let plage { r.setValue("bytes=" + plage, forHTTPHeaderField: "Range") }
         return r
     }
-    private func echouer(_ id: String, _ motif: String) { arreter(); changer(id) { $0.etat = .erreur; $0.motif = motif }; avancer() }
-    private static func motif(_ code: Int) -> String { [401, 403].contains(code) ? "Accès refusé : abonnement déjà utilisé ?" : "Le serveur n'a pas envoyé la vidéo" }
+    private func echouer(_ id: String, _ motif: String) { arreter(); changer(id) { $0.etat = .erreur; $0.motif = motif }; avancer()
+        guard motif == Self.refus else { return }
+        Task { if let d = await diagnostiquer(), trouver(id)?.motif == motif { changer(id) { $0.motif = d.texte } } }
+    }
+    private static let refus = "Accès refusé par le serveur", interrompu = "Téléchargement interrompu"
+    private static func motif(_ code: Int) -> String { [401, 403].contains(code) ? refus : "Le serveur n'a pas envoyé la vidéo" }
+    private var libre: Int64 { (try? URL(filePath: dossier.path).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage ?? .max }
+    /// Une panne passagère n'a pas à être relancée épisode par épisode.
+    private func reprendreInterrompus() { for x in liste where x.etat == .erreur && x.motif == Self.interrompu { changer(x.id) { $0.etat = .attente; $0.motif = nil } } }
+    func toutRelancer() { for x in liste where x.etat == .erreur { changer(x.id) { $0.etat = .attente; $0.motif = nil } }; avancer() }
 
     // MARK: le disque
 
@@ -288,6 +297,10 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
                 // Le fichier a changé chez le fournisseur : les deux moitiés n'iraient pas ensemble.
                 arreter(); effacer(x); prefere = x.id; changer(x.id) { $0.etat = .attente; $0.octets = 0; $0.total = 0 }; avancer(); return
             }
+            // La taille n'est connue qu'ici : mieux vaut le dire maintenant qu'après une heure.
+            if total > 0, total - depuis > libre - 300_000_000 {
+                echouer(x.id, "Pas assez de place : il faut \(ByteCountFormatter.string(fromByteCount: total - depuis, countStyle: .file))"); if depuis < 5_000_000 { effacer(x); changer(x.id) { $0.octets = 0 } }; return
+            }
             if !plage { for m in morceaux(x) { try? FileManager.default.removeItem(at: m.url) } }
             changer(x.id) { $0.total = total > 0 || !plage ? max(0, total) : $0.total; $0.plage = plage; $0.octets = depuis }
         case .avance(let position, let recu):
@@ -307,7 +320,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             if complet(x) || (erreur == nil && x.total == 0 && suivant == nil) { finir(x); return }
             // Le trou devant un morceau livré par iOS est comblé.
             if erreur == nil, suivant == ecrits { recoller(x) { x in self.poursuivre(x, u) }; return }
-            insister(x, u, max: 8, pause: 2, "Téléchargement interrompu")
+            insister(x, u, max: 8, pause: 2, Self.interrompu)
         }
     }
     private func insister(_ x: Telecharge, _ u: URL, max: Int, pause: Double, _ motif: String) {
@@ -377,7 +390,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
             // Il manque des morceaux : deux nouvelles demandes, puis la suite attend l'ouverture de l'appli.
             essaisFond += 1; courant = nil
             let code = (t.response as? HTTPURLResponse)?.statusCode ?? 0
-            if essaisFond > 2 { changer(x.id) { $0.etat = .erreur; $0.motif = e == nil && code >= 400 ? Self.motif(code) : "Téléchargement interrompu" } } else { prefere = x.id; changer(x.id) { $0.etat = .attente } }
+            if essaisFond > 2 { changer(x.id) { $0.etat = .erreur; $0.motif = e == nil && code >= 400 ? Self.motif(code) : Self.interrompu } } else { prefere = x.id; changer(x.id) { $0.etat = .attente } }
             avancer()
         }
     }
@@ -399,7 +412,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         liste.removeAll { $0.etat != .fini }; enregistrer()
     }
     /// L'abonnement vient d'être connecté, ou le réglage a changé.
-    func relancer() { avancer() }
+    func relancer() { reprendreInterrompus(); avancer() }
 
     #if targetEnvironment(simulator)
     /// Pour les captures : des téléchargements inventés.

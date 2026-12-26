@@ -156,6 +156,9 @@ private struct MatchView: View {
             }.padding(18).padding(.top, 10)
         }
         .background { FondAura() }.presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
-        .alert("Notifications refusées", isPresented: $rappels.refus) { Button("OK") {} } message: { Text("Autorise les notifications d'Aura dans les réglages de l'iPhone.") }
+        .alert("Notifications refusées", isPresented: $rappels.refus) {
+            Button("Ouvrir les réglages") { if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) } }
+            Button("Plus tard", role: .cancel) {}
+        } message: { Text("Autorise les notifications d'Aura pour recevoir tes rappels.") }
     }
 }

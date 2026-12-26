@@ -28,6 +28,8 @@ final class Lecteur {
     /// L'écran du lecteur est encore visible, même en train de se ranger : il garde l'image jusqu'au bout.
     var ecran = false
     /// La lecture continue en petit, au-dessus des onglets.
+    /// L'image est sur un appareil AirPlay : l'iPhone n'a rien à montrer.
+    private(set) var exterieur = false
     var mini: Bool { media != nil && !presente && !pip.actif }
     func reduire() { noterPosition(); moteur?.remplir(false); presente = false }
     func agrandi() { ecran = true; moteur?.remplir(remplir) }
@@ -269,16 +271,18 @@ final class Lecteur {
     }
 
     /// Un seul écran par abonnement : quand rien ne démarre, un autre appareil en lecture est la première cause.
-    @ObservationIgnored var diagnostiquer: () async -> String? = { nil }
+    @ObservationIgnored var diagnostiquer: () async -> (texte: String, sur: Bool)? = { nil }
     private func expliquer() {
         guard let id = media?.id, media?.flux.first?.url.isFileURL == false else { return }
         Task { [weak self] in
             // Le serveur compte encore notre propre essai pendant un instant.
             // Deux réponses pleines à dix secondes d'écart : c'est bien quelqu'un d'autre.
-            try? await Task.sleep(for: .seconds(2.5))
-            guard let self, case .erreur = self.etat, self.media?.id == id, await self.diagnostiquer() != nil else { return }
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, case .erreur = self.etat, self.media?.id == id, let d = await self.diagnostiquer(), case .erreur = self.etat, self.media?.id == id else { return }
+            // Compte expiré ou refusé : rien à revérifier.
+            if d.sur { self.etat = .erreur(d.texte); return }
             try? await Task.sleep(for: .seconds(10))
-            guard case .erreur = self.etat, self.media?.id == id, let t = await self.diagnostiquer() else { return }
+            guard case .erreur = self.etat, self.media?.id == id, let t = await self.diagnostiquer()?.texte else { return }
             if case .erreur = self.etat, self.media?.id == id { self.etat = .erreur(t) }
         }
     }
@@ -529,7 +533,7 @@ final class Lecteur {
         }
     }
     @ObservationIgnored private var langueReglee = false
-    private static func francaise(_ p: Piste) -> Bool { p.nom.range(of: #"fran|french|\bfr[ae]?\b|\bvff?\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
+    static func francaise(_ p: Piste) -> Bool { p.nom.range(of: #"fran|french|\bfr[ae]?\b|\bvff?\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
     private func lirePistes() {
         guard let m = moteur else { return }
         // Une fois par lecture : la langue préférée, si le fichier la propose.
@@ -554,6 +558,8 @@ final class Lecteur {
                 try? await Task.sleep(for: .milliseconds(500))
                 guard let self, !Task.isCancelled else { return }
                 self.tic += 1
+                let dehors = (self.moteur as? MoteurApple)?.enExterieur == true
+                if dehors != self.exterieur { self.exterieur = dehors }
                 if self.tic % 2 == 0, self.aLu, self.etat == .lecture || self.etat == .attente { self.ajuster(); if Task.isCancelled { return } }
                 if let e = self.differe, self.tic % 2 == 0 {
                     let d = e.duree

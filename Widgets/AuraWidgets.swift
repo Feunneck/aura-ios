@@ -1,9 +1,10 @@
+import ActivityKit
 import AppIntents
 import SwiftUI
 import WidgetKit
 
 @main struct AuraWidgets: WidgetBundle {
-    var body: some Widget { WidgetNouveautes(); WidgetReprendre(); WidgetDirect() }
+    var body: some Widget { WidgetNouveautes(); WidgetReprendre(); WidgetDirect(); WidgetTele() }
 }
 private extension WidgetFamily {
     var taille: TailleWidget { switch self { case .systemSmall: .petit; case .systemMedium: .moyen; case .accessoryRectangular: .ligne; default: .grand } }
@@ -81,5 +82,21 @@ private struct VueMoment: View {
     @Environment(\.widgetFamily) private var famille
     var body: some View {
         if direct { VueDirect(chaines: moment.contenu.chaines, taille: famille.taille, date: moment.date) } else { VueReprendre(cartes: moment.contenu.reprendre, taille: famille.taille) }
+    }
+}
+
+// MARK: télécommande de la télé
+
+struct WidgetTele: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: ActiviteTele.self) { c in
+            VueActiviteTele(appareil: c.attributes.appareil, etat: c.state).padding(16).activityBackgroundTint(Color(red: 0.05, green: 0.05, blue: 0.08)).activitySystemActionForegroundColor(.white)
+        } dynamicIsland: { c in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.bottom) { VueActiviteTele(appareil: c.attributes.appareil, etat: c.state).padding(.top, 4) }
+            } compactLeading: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
+            compactTrailing: { Image(systemName: c.state.enPause ? "pause.fill" : "play.fill").font(.caption2) }
+            minimal: { Image(systemName: "tv.and.mediabox").foregroundStyle(Color(red: 0.24, green: 0.84, blue: 0.80)) }
+        }
     }
 }

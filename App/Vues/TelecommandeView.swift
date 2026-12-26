@@ -18,7 +18,7 @@ struct BarreTele: View {
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 if diffusion.etat == .chargement { ProgressView() }
-                else { Button { diffusion.pauseOuLecture() } label: { Image(systemName: diffusion.etat == .pause ? "play.fill" : "pause.fill").font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(diffusion.etat == .pause ? "Lecture" : "Pause") }
+                else { Button { diffusion.pauseOuLecture() } label: { Image(systemName: diffusion.icone).font(.title3).frame(width: 44, height: 44) }.buttonStyle(.plain).accessibilityLabel(diffusion.geste) }
             }
             .padding(.leading, 18).padding(.trailing, 10).frame(height: 58).verre().padding(.horizontal, 12).padding(.bottom, 6)
             .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -35,6 +35,7 @@ private struct TempsTele: View {
             let p = cible ?? diffusion.position
             VStack(spacing: 4) {
                 Glissiere(valeur: p / d) { cible = $0 * d } fin: { diffusion.allerA($0 * d); cible = nil }
+                    .accessibilityElement().accessibilityLabel("Position").accessibilityValue(Int(p).horloge).accessibilityAdjustableAction { diffusion.sauter($0 == .increment ? 10 : -10) }
                 HStack { Text(Int(p).horloge); Spacer(); Text("-" + Int(d - p).horloge) }.font(.caption.monospacedDigit()).foregroundStyle(.white.opacity(0.75))
             }
         }
@@ -82,18 +83,25 @@ struct TelecommandeView: View {
                 }
             }
         } else {
+            if let n = diffusion.compte, let e = m.suivant {
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) { Text("Épisode suivant dans \(n) s").font(.caption.weight(.semibold)).foregroundStyle(.white.opacity(0.7)); Text("\(e.code) · \(e.titre)").font(.subheadline.weight(.bold)).lineLimit(1) }
+                    Spacer(minLength: 0)
+                    Button("Annuler") { diffusion.annulerSuite() }.font(.subheadline.weight(.semibold)).frame(minWidth: 88, minHeight: 44).background(.white.opacity(0.16), in: Capsule())
+                }.padding(12).background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 16))
+            }
             TempsTele()
             HStack(spacing: 40) {
                 touche("gobackward.10", "Reculer", 30) { diffusion.sauter(-10) }.opacity(diffusion.duree == nil ? 0 : 1)
                 Button { diffusion.pauseOuLecture() } label: {
-                    Group { if diffusion.etat == .chargement { ProgressView().tint(.black) } else { Image(systemName: diffusion.etat == .pause ? "play.fill" : "pause.fill").font(.system(size: 30, weight: .bold)) } }
+                    Group { if diffusion.etat == .chargement { ProgressView().tint(.black) } else { Image(systemName: diffusion.icone).font(.system(size: 30, weight: .bold)) } }
                         .foregroundStyle(.black).frame(width: 78, height: 78).background(.white, in: Circle())
-                }.buttonStyle(Enfonce()).accessibilityLabel(diffusion.etat == .pause ? "Lecture" : "Pause")
+                }.buttonStyle(Enfonce()).accessibilityLabel(diffusion.geste)
                 touche("goforward.10", "Avancer", 30) { diffusion.sauter(10) }.opacity(diffusion.duree == nil ? 0 : 1)
             }
             HStack(spacing: 12) {
                 Image(systemName: "speaker.fill").foregroundStyle(.white.opacity(0.6))
-                Glissiere(valeur: volume ?? Double(diffusion.volume)) { volume = $0 } fin: { diffusion.regler(Float($0)); volume = nil }.accessibilityLabel("Volume")
+                Glissiere(valeur: volume ?? Double(diffusion.volume)) { volume = $0 } fin: { diffusion.regler(Float($0)); volume = nil }.accessibilityElement().accessibilityLabel("Volume").accessibilityValue("\(Int(diffusion.volume * 100)) %").accessibilityAdjustableAction { diffusion.regler(min(1, max(0, diffusion.volume + ($0 == .increment ? 0.05 : -0.05)))) }
                 Image(systemName: "speaker.wave.3.fill").foregroundStyle(.white.opacity(0.6))
             }.font(.footnote)
             HStack(spacing: 14) {
@@ -107,7 +115,7 @@ struct TelecommandeView: View {
                 Button(role: .destructive) { diffusion.deconnecter() } label: { Label("Arrêter", systemImage: "stop.fill").frame(minHeight: 44) }.tint(Color.direct)
             }.font(.subheadline.weight(.semibold))
             if let d = diffusion.debit { Text(d).font(.caption.weight(.semibold).monospacedDigit()).foregroundStyle(.orange) }
-            if diffusion.parIPhone { Text(diffusion.fichier ? "La télé lit le film téléchargé sur ton iPhone : garde Aura ouverte et reste sur le même Wi-Fi." : "La vidéo passe par ton iPhone : garde Aura ouverte et reste sur le même Wi-Fi.").font(.caption).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center) }
+            if diffusion.parIPhone { Text(diffusion.fichier ? "La télé lit le film téléchargé sur ton iPhone. Tu peux le verrouiller, sans fermer Aura ni quitter le Wi-Fi." : "La vidéo passe par ton iPhone. Tu peux le verrouiller, sans fermer Aura ni quitter le Wi-Fi.").font(.caption).foregroundStyle(.white.opacity(0.55)).multilineTextAlignment(.center) }
         }
     }
     private func choix(_ p: Piste, _ l: [Piste]) -> some View {

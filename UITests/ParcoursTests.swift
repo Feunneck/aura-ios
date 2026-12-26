@@ -122,5 +122,9 @@ final class ParcoursTests: XCTestCase {
     @MainActor func test6Tele() {
         let app = ouvrir(["-tele"]); XCTAssertTrue(app.buttons["Réduire"].waitForExistence(timeout: 40)); sleep(2); photo("19-tele")
         app.buttons["Réduire"].tap(); sleep(2); photo("20-barre-tele")
+        // La télécommande de l'écran verrouillé, dans l'îlot puis dans le centre de notifications.
+        XCUIDevice.shared.press(.home); sleep(3); photo("52-ilot")
+        let accueil = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.005)).press(forDuration: 0.1, thenDragTo: accueil.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8))); sleep(3); photo("53-ecran-verrouille")
     }
 }
