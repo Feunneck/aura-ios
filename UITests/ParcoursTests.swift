@@ -79,7 +79,10 @@ final class ParcoursTests: XCTestCase {
         onglet(app, "Séries"); app.buttons["serie-500"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["titre-fiche"].waitForExistence(timeout: 10)); sleep(2); photo("13-serie")
         app.buttons["lecture"].firstMatch.tap(); XCTAssertTrue(app.buttons["passer"].waitForExistence(timeout: 25)); photo("27-generique")
-        app.buttons["Options"].firstMatch.tap(); app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2); photo("28-sous-titres")
+        app.buttons["Options"].firstMatch.tap(); app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2)
+        // Le premier appui tombe parfois pendant l'ouverture du menu.
+        if !app.staticTexts["Démonstration.FR"].firstMatch.exists, app.buttons["Chercher des sous-titres"].firstMatch.exists { app.buttons["Chercher des sous-titres"].firstMatch.tap(); sleep(2) }
+        photo("28-sous-titres")
         app.staticTexts["Démonstration.FR"].firstMatch.tap(); sleep(3); photo("29-sous-titres-poses")
         arreter(app)
         app.buttons["saison-entiere"].firstMatch.tap(); sleep(1); photo("50-saison"); XCTAssertTrue(app.buttons["Télécharger"].firstMatch.exists, "La saison ne se télécharge pas"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap(); sleep(1)

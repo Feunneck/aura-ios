@@ -70,7 +70,7 @@ struct AuraApp: App {
                 magasin.fichierLocal = { telechargements.local($0) }
                 magasin.autreFournisseur = { telechargements.archiver() }
                 telechargements.adresse = { magasin.adresse($0) }
-                lecteur.avantReseau = { let a = telechargements.bloquer(true), b = diffusion.lacher(); return a || b }
+                lecteur.avantReseau = { let a = telechargements.bloquer(true), b = !diffusion.fichier && diffusion.lacher(); return a || b }
                 diffusion.avantReseau = { telechargements.bloquer(true) }
                 lecteur.diagnostiquer = { await magasin.occupation() }
                 lecteur.pauseVoulue = { magasin.pauseDirect }

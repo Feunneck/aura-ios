@@ -73,7 +73,7 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         // Un appel coupe le silence qui garde le relais éveillé : on le relance aussitôt après.
         NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
             guard n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.ended.rawValue else { return }
-            MainActor.assumeIsolated { if let self, self.connecte, self.media != nil { self.veilleuse.eteindre(); self.veilleuse.allumer() } }
+            MainActor.assumeIsolated { if let self, (self.connecte && self.media != nil) || self.enSursis { self.veilleuse.eteindre(); self.veilleuse.allumer() } }
         }
     }
     private var session: GCKCastSession? { GCKCastContext.sharedInstance().sessionManager.currentCastSession }
@@ -88,24 +88,36 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         // Après une coupure : la télé joue encore, on reprend la main ; elle est revenue à son accueil, on relance au même endroit.
         let meme = perdu?.appareil == s.device.deviceID ? perdu : nil
         sursis?.cancel(); sursis = nil; perdu = nil
-        if meme == nil, enSursis { relais.arreter() }
+        if meme == nil, enSursis { relais.arreter(); veilleuse.eteindre() }
         enSursis = false
         Task { [weak self] in
-            for _ in 0..<3 {
+            for tour in 0..<3 {
                 try? await Task.sleep(for: .seconds(2))
                 guard let self, self.connecte else { return }
-                guard let e = self.client?.mediaStatus?.playerState, e != .unknown else { self.client?.requestStatus(); continue }
+                let s = self.client?.mediaStatus, e = s?.playerState ?? .unknown
+                // Sans réponse, on redemande ; au troisième silence, c'est que la télé n'a plus rien à lire.
+                if e == .unknown, tour < 2 { self.client?.requestStatus(); continue }
                 if self.media == nil || self.media?.id == "tele", let p = meme {
                     self.media = p.media; self.plan = p.plan; self.rang = p.rang; self.position = max(self.position, p.position); self.aLu = true
-                    self.parIPhone = p.plan.indices.contains(p.rang) && p.plan[p.rang].parIPhone; self.veilleuse.allumer(); self.suivre()
+                    self.parIPhone = p.plan.indices.contains(p.rang) && p.plan[p.rang].parIPhone; self.fichier = p.plan.indices.contains(p.rang) && p.plan[p.rang].url.isFileURL
+                    self.veilleuse.allumer(); self.suivre()
                 }
-                if e == .idle, let m = self.media, !m.flux.isEmpty, self.aLu, self.etat != .fini { if meme?.pause == true { self.etat = .pause } else { self.relancer() } }
+                guard e == .idle || e == .unknown, let m = self.media, !m.flux.isEmpty else {
+                    if self.media == nil { self.relais.arreter(); self.veilleuse.eteindre() }
+                    return
+                }
+                guard self.aLu, self.etat != .fini else { return }
+                if s?.idleReason == .finished { self.etat = .fini; self.veilleuse.eteindre() }
+                else if meme?.pause == true { self.etat = .pause }
+                else { self.relancer() }
                 return
             }
         }
     }
     private func relancer() { depart = media?.enDirect == true ? 0 : position; rang = 0; essayer() }
     private func fermee(coupure: Bool = false) {
+        // Une reconnexion ratée ne doit pas couper ce que la télé lit encore à travers l'iPhone.
+        if enSursis, media == nil { return }
         noterPosition()
         let a = appareilId
         perdu = coupure && aLu && etat != .fini ? media.flatMap { $0.flux.isEmpty ? nil : ($0, $0.enDirect ? 0 : position, plan, rang, etat == .pause, a) } : nil
@@ -114,7 +126,18 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
         for t in [garde, envoi, horloge] { t?.cancel() }
         guard perdu != nil else { relais.arreter(); veilleuse.eteindre(); return }
         enSursis = true; veilleuse.allumer()
-        sursis = Task { [weak self] in try? await Task.sleep(for: .seconds(180)); if !Task.isCancelled { _ = self?.lacher() } }
+        // Tant que la télé continue de se servir, l'iPhone la sert.
+        sursis = Task { [weak self] in
+            var vu = self?.relais.avance ?? 0, calme = 0
+            while calme < 12 {
+                try? await Task.sleep(for: .seconds(15))
+                guard let self, !Task.isCancelled else { return }
+                self.veilleuse.verifier()
+                let n = self.relais.avance
+                calme = n > vu ? 0 : calme + 1; vu = n
+            }
+            _ = self?.lacher()
+        }
     }
     nonisolated func sessionManager(_ g: GCKSessionManager, didStart s: GCKCastSession) { MainActor.assumeIsolated { ouverte(s) } }
     nonisolated func sessionManager(_ g: GCKSessionManager, didResumeCastSession s: GCKCastSession) { MainActor.assumeIsolated { ouverte(s) } }
@@ -257,7 +280,11 @@ final class Diffusion: NSObject, GCKSessionManagerListener, GCKRemoteMediaClient
 
     // MARK: commandes
 
-    func pauseOuLecture() { if etat == .pause { client?.play() } else { client?.pause() } }
+    func pauseOuLecture() {
+        guard etat == .pause else { client?.pause(); return }
+        // La télé a tout oublié pendant une coupure : lecture veut dire recommencer là où l'on était.
+        if let m = media, !m.flux.isEmpty, client?.mediaStatus.map({ $0.playerState == .idle || $0.playerState == .unknown }) ?? true { relancer() } else { client?.play() }
+    }
     func allerA(_ s: Double) {
         let o = GCKMediaSeekOptions(); o.interval = max(0, s)
         position = o.interval; client?.seek(with: o)
