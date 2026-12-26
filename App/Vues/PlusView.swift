@@ -180,14 +180,14 @@ struct WidgetsView: View {
 /// Le texte posé sur l'image ; relu dix fois par seconde, à part du reste du lecteur.
 struct SousTitresPoses: View {
     @Environment(Lecteur.self) private var lecteur
-    let bas: CGFloat
+    let bas: CGFloat, cotes: CGFloat
     var body: some View {
         // Une piste du fichier choisie dans le menu remplace celle-ci.
         if !lecteur.repliques.isEmpty, lecteur.texteChoisi == nil {
             TimelineView(.periodic(from: .now, by: 0.1)) { _ in
                 if let t = Srt.a(lecteur.instant - lecteur.decalage, lecteur.repliques) {
                     Text(t).font(.system(size: 19, weight: .semibold)).multilineTextAlignment(.center).foregroundStyle(.white).shadow(color: .black, radius: 1).shadow(color: .black, radius: 3)
-                        .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 7)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, 40).padding(.bottom, bas)
+                        .padding(.horizontal, 10).padding(.vertical, 4).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 7)).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.horizontal, cotes).padding(.bottom, bas)
                 }
             }.allowsHitTesting(false).accessibilityHidden(true)
         }

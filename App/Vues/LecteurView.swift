@@ -107,7 +107,8 @@ struct LecteurView: View {
                     .foregroundStyle(.white).opacity(commandes ? 0.25 : 1).allowsHitTesting(false)
             }
             if lecteur.pauseEnregistree { pauseDirect(couche) }
-            SousTitresPoses(bas: (commandes ? (couche ? 96 : 74) : (couche ? 26 : 10)) + (lecteur.passage == nil ? 0 : 58))
+            // À côté du bouton « Passer le générique » quand l'écran est large, au-dessus sinon : jamais sous les commandes.
+            SousTitresPoses(bas: (commandes ? (couche ? 96 : 74) : (couche ? 26 : 10)) + (lecteur.passage == nil || couche ? 0 : 58), cotes: couche && lecteur.passage != nil ? 210 : 40)
             HStack(spacing: 0) { zone(-10); zone(10) }.ignoresSafeArea()
             if let (sens, n) = saut {
                 Label("\(n) s", systemImage: sens < 0 ? "gobackward" : "goforward").font(.title3.weight(.bold)).padding(16).background(.black.opacity(0.5), in: Capsule())
