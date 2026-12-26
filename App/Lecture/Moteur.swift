@@ -115,7 +115,7 @@ final class VueApple: UIView {
                 // Deux images de suite, à l'heure du son : l'image avance.
                 if enLecture, vues.count >= 2, let p = vues.last, abs(p - t.seconds) < 0.4 { break }
                 // Vers une télé, sans piste vidéo, ou rien de mesurable en quatre secondes de lecture : on n'attend plus.
-                if self.enExterieur || (enLecture && self.sansPisteVideo) || joue > 100 { break }
+                if self.enExterieur || (enLecture && self.sansPisteVideo) || joue > (vues.isEmpty && self.image ? 35 : 100) { break }
                 guard !saute, essais > 3, let r = self.reserve, r > 0.8 else { continue }
                 // Pas d'image maintenant, mais une plus loin dans ce qui est déjà reçu : on y va.
                 if let p = vues.last, p > t.seconds + 0.3, p - t.seconds < r - 0.4 { saute = true; self.sauter(item, t.seconds, p); vues = []; continue }

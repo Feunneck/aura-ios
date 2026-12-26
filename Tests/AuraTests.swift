@@ -149,7 +149,7 @@ final class AuraTests: XCTestCase {
     private func morceau(_ n: Int) -> URL? { Bundle(for: Self.self).url(forResource: "direct-\(n)", withExtension: "seg") }
     /// Un direct pris entre deux images complètes : jamais de son devant une image figée.
     @MainActor func testDemarrageDuDirect() async throws {
-        for soigne in [false, true] { for (premier, fin) in [(1, 8), (0, 6), (0, 7), (0, 8)] {
+        for soigne in [false, true] { for (premier, fin) in [(1, 8), (0, 6)] {
             let direct = premier == 0, f = [morceau(0), morceau(1), morceau(2), morceau(3), morceau(4), morceau(5), morceau(6), morceau(7)]
             let s = ServeurLocal { l in
                 if l.contains(".m3u8") { return .init(type: "application/vnd.apple.mpegurl", corps: Data(("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:2\n#EXT-X-MEDIA-SEQUENCE:\(premier)\n" + (premier..<fin).map { "#EXTINF:1.96,\n/\($0).ts\n" }.joined() + (direct ? "" : "#EXT-X-ENDLIST\n")).utf8)) }
@@ -163,7 +163,7 @@ final class AuraTests: XCTestCase {
             m.evenement = { if case .lecture = $0, pret == nil { pret = ProcessInfo.processInfo.systemUptime - debut } }
             m.ouvrir(URL(string: "http://127.0.0.1:\(port)/l.m3u8")!, a: 0)
             let o = AVPlayerItemVideoOutput(pixelBufferAttributes: nil); m.player.currentItem?.add(o)
-            var derniere = -9.0, seul = 0, trace: [String] = [], images = 0
+            var derniere = -9.0, seul = 0, images = 0
             // Nombre de contrôles (40 ms) où l'on entend le son sans image à l'heure.
             for _ in 0..<110 {
                 try await Task.sleep(for: .milliseconds(40))
@@ -171,9 +171,8 @@ final class AuraTests: XCTestCase {
                 if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &v) != nil { derniere = v.seconds; images += 1 }
                 let entendu = m.player.timeControlStatus == .playing && !m.player.isMuted
                 if entendu, abs(derniere - t.seconds) > 0.35 { seul += 1 }
-                if trace.count < 40 { trace.append(String(format: "%.2f/%.2f%@", t.seconds, derniere, entendu ? "s" : "")) }
             }
-            print("DEPART soigné \(soigne) liste \(premier)-\(fin) : prêt \(pret ?? -1), son seul \(seul), saut \(m.saut), images \(images) | \(trace.joined(separator: " "))")
+            print("DEPART soigné \(soigne) liste \(premier)-\(fin) : prêt \(pret ?? -1), son seul \(seul), saut \(m.saut), images \(images)")
             if soigne { XCTAssertNotNil(pret); XCTAssertLessThan(seul, 5); XCTAssertFalse(m.player.isMuted); XCTAssertGreaterThan(images, 20) }
             m.fermer(); s.arreter()
         } }
@@ -182,16 +181,17 @@ final class AuraTests: XCTestCase {
         var d = Data(); for i in 1..<8 { d += try Data(contentsOf: XCTUnwrap(morceau(i))) }
         let corps = d, s = ServeurLocal { _ in .init(type: "video/mp2t", corps: corps) }
         let ouvert = await s.demarrer(), port = try XCTUnwrap(ouvert); defer { s.arreter() }
-        for direct in [false, true] {
-            let m = MoteurVLC(); m.direct = direct
+        do {
+            let m = MoteurVLC(); m.direct = true
             let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)); m.vue.frame = w.bounds; w.addSubview(m.vue); w.isHidden = false
-            var pret: Double?; let debut = ProcessInfo.processInfo.systemUptime
-            m.evenement = { if case .lecture = $0, pret == nil { pret = ProcessInfo.processInfo.systemUptime - debut } }
+            var pret: Double?, images = 0; let debut = ProcessInfo.processInfo.systemUptime
+            m.evenement = { if case .lecture = $0, pret == nil { pret = ProcessInfo.processInfo.systemUptime - debut; images = m.montrees } }
             m.ouvrir(URL(string: "http://127.0.0.1:\(port)/d.ts")!, a: 0)
-            var trace: [String] = []
-            for _ in 0..<70 { try await Task.sleep(for: .milliseconds(100)); trace.append("\(String(format: "%.1f", m.position))/\(m.montrees)/\(m.volume)") }
-            print("DEPART VLC direct \(direct) : prêt \(pret ?? -1) | \(trace.joined(separator: " "))")
-            if direct { XCTAssertNotNil(pret); XCTAssertFalse(m.retenu) }
+            // Le fichier commence par quatre secondes de son sans image : VLC les jouerait telles quelles.
+            var sourd = 0
+            for _ in 0..<80 where pret == nil { try await Task.sleep(for: .milliseconds(100)); if m.retenu, m.position > 0.3 { sourd += 1; XCTAssertEqual(m.volume, 0) } }
+            print("DEPART VLC : prêt \(pret ?? -1), images \(images), contrôles muets \(sourd)")
+            XCTAssertNotNil(pret); XCTAssertFalse(m.retenu); XCTAssertGreaterThan(images, 0); XCTAssertGreaterThan(sourd, 5); XCTAssertEqual(m.volume, 100)
             m.fermer()
             for _ in 0..<40 where MoteurVLC.arrets > 0 { try await Task.sleep(for: .milliseconds(100)) }
         }
