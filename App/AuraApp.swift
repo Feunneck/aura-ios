@@ -16,7 +16,7 @@ final class Delegue: NSObject, UIApplicationDelegate, UNUserNotificationCenterDe
         UNUserNotificationCenter.current().delegate = self
         return true
     }
-    func application(_ a: UIApplication, handleEventsForBackgroundURLSession id: String, completionHandler f: @escaping () -> Void) { Telechargements.finFond[id] = f }
+    func application(_ a: UIApplication, handleEventsForBackgroundURLSession id: String, completionHandler f: @escaping () -> Void) { Telechargements.finFond = f }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, willPresent n: UNNotification, withCompletionHandler fini: @escaping (UNNotificationPresentationOptions) -> Void) { fini([.banner, .sound]) }
     nonisolated func userNotificationCenter(_ c: UNUserNotificationCenter, didReceive r: UNNotificationResponse, withCompletionHandler fini: @escaping () -> Void) {
         let u = r.notification.request.content.userInfo, p = u["poste"] as? Int, m = u["match"] as? String
@@ -123,6 +123,7 @@ struct AuraApp: App {
             }
             .onChange(of: phase) {
                 if phase == .active, pret { Task { await magasin.actualiserSiBesoin() } }
+                if phase != .inactive { telechargements.premierPlan(phase == .active) }
                 if phase == .background { finir(); Self.programmer() }
             }
             .onChange(of: Reseau.partage.enLigne) {

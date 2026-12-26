@@ -292,31 +292,46 @@ final class AuraTests: XCTestCase {
         XCTAssertEqual(Telechargements(dossier: d, configuration: .ephemeral).liste.first?.etat, .fini)
         t.retirer("film-100"); XCTAssertNil(t.local("film-100"))
     }
-    /// Changer « Wi-Fi seulement » agit sur le téléchargement en cours, avec les vraies sessions d'arrière-plan.
-    @MainActor func testChangerDeReseau() async throws {
+    /// Un film de 240 Mo qui change de main en route (réglage, écran éteint, retour, lecture) arrive entier et dans l'ordre.
+    @MainActor func testTelechargementsQuiChangentDeMain() async throws {
         let avant = UserDefaults.standard.object(forKey: "telechargements.wifi"); defer { UserDefaults.standard.set(avant, forKey: "telechargements.wifi") }
-        let gros = URL.temporaryDirectory.appending(path: "gros-\(UUID().uuidString)"), taille = 700_000_000
+        var bloc = Data(count: 1_000_000); let gros = URL.temporaryDirectory.appending(path: "gros-\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: gros) }
         FileManager.default.createFile(atPath: gros.path, contents: nil); let h = try FileHandle(forWritingTo: gros)
-        try h.truncate(atOffset: UInt64(taille)); try h.seek(toOffset: UInt64(taille - 4)); try h.write(contentsOf: Data("fin!".utf8)); try h.close()
-        defer { try? FileManager.default.removeItem(at: gros) }
-        let s = ServeurLocal { _ in .init(type: "video/mp4", fichier: gros, entetes: ["ETag": "\"a1\"", "Last-Modified": "Fri, 25 Dec 2026 10:00:00 GMT"]) }
+        for i in 0..<240 { bloc[0] = UInt8(i); bloc[999_999] = UInt8(255 - i); try h.write(contentsOf: bloc) }; try h.close()
+        let s = ServeurLocal { l in l.contains("absent") ? .init(code: 404) : .init(type: "video/mp4", fichier: gros) }
         let ouvert = await s.demarrer(), port = try XCTUnwrap(ouvert); defer { s.arreter() }
-        let u = URL(string: "http://127.0.0.1:\(port)/film.mp4")!
-        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d); defer { try? FileManager.default.removeItem(at: d) }
-        t.wifiSeul = true; t.adresse = { _ in u }
         let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
+        let u = URL(string: "http://127.0.0.1:\(port)/film.mp4")!
         var x = m.media(m.vitrine.filmParId[100]!); x.flux = [Flux(url: u, moteur: .natif, format: .mp4)]
-        t.ajouter(x)
-        for _ in 0..<3000 where (t.liste.first?.octets ?? 0) < 1_000_000 { try await Task.sleep(for: .milliseconds(5)) }
-        let recu = t.liste.first?.octets ?? 0
-        XCTAssertTrue(t.voieWifi); XCTAssertEqual(t.liste.first?.etat, .encours, "la bascule doit tomber pendant le téléchargement")
-        t.wifiSeul = false
-        for _ in 0..<600 where t.liste.first?.etat != .fini { try await Task.sleep(for: .milliseconds(100)); if t.liste.first?.etat == .erreur { break } }
-        print("RESEAU : bascule à \(recu) octets, reprises \(t.reprises), état \(t.liste.first?.etat.rawValue ?? "?") \(t.liste.first?.motif ?? "")")
-        XCTAssertFalse(t.voieWifi); XCTAssertEqual(t.liste.first?.etat, .fini)
-        let f = try XCTUnwrap(t.local("film-100")), l = try FileHandle(forReadingFrom: f)
-        XCTAssertEqual(try l.seekToEnd(), UInt64(taille)); try l.seek(toOffset: UInt64(taille - 4)); XCTAssertEqual(try l.readToEnd(), Data("fin!".utf8))
-        t.retirer("film-100")
+        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d); defer { try? FileManager.default.removeItem(at: d) }
+        t.adresse = { _ in u }
+        func attendre(_ s: Double, _ c: () -> Bool) async throws { for _ in 0..<Int(s * 100) where !c() { try await Task.sleep(for: .milliseconds(10)) } }
+        for cas in ["ouverte", "reglage", "fermee", "allerRetour", "lecture"] {
+            t.wifiSeul = cas == "reglage"
+            let debut = Date.now
+            t.ajouter(x); try await attendre(10) { (t.liste.first?.total ?? 0) > 0 }
+            let quand = t.liste.first?.octets ?? -1
+            switch cas {
+            case "reglage": t.wifiSeul = false
+            case "fermee": t.premierPlan(false)
+            case "allerRetour": t.premierPlan(false); try await Task.sleep(for: .milliseconds(400)); t.premierPlan(true)
+            case "lecture": XCTAssertTrue(t.bloquer(true) || t.liste.first?.etat == .fini); try await Task.sleep(for: .milliseconds(300)); t.bloquer(false)
+            default: break
+            }
+            try await attendre(90) { t.liste.first?.etat == .fini || t.liste.first?.etat == .erreur }
+            print("CHANGE \(cas) : \(t.liste.first?.etat.rawValue ?? "?") \(t.liste.first?.motif ?? "") bascule à \(quand), \(Date.now.timeIntervalSince(debut)) s")
+            XCTAssertEqual(t.liste.first?.etat, .fini, cas)
+            if let f = t.local("film-100") { XCTAssertTrue(FileManager.default.contentsEqual(atPath: f.path, andPath: gros.path), cas) }
+            if cas == "fermee" { t.premierPlan(true); try await Task.sleep(for: .seconds(1)) }
+            t.retirer("film-100")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: d.path), ["liste.json"], cas)
+        }
+        t.adresse = { _ in URL(string: "http://127.0.0.1:\(port)/absent.mp4")! }
+        t.ajouter(x); try await attendre(10) { t.liste.first?.etat == .erreur }; XCTAssertEqual(t.liste.first?.etat, .erreur); t.retirer("film-100")
+    }
+    func testPlage() {
+        XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.0, 100); XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.1, 1000)
+        XCTAssertEqual(Ecrivain.plage("bytes 0-9/*")?.1, 0); XCTAssertNil(Ecrivain.plage(nil)); XCTAssertNil(Ecrivain.plage("n'importe quoi"))
     }
     @MainActor func testEchange() async throws {
         let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
