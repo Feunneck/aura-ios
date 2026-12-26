@@ -3,7 +3,7 @@ import Network
 
 /// Petit serveur de fichiers : la boucle interne pour le direct en pause, le réseau local pour l'échange avec Aura TV.
 final class ServeurLocal: @unchecked Sendable {
-    struct Reponse { var code = 200; var type = "application/octet-stream"; var corps = Data(); var fichier: URL? }
+    struct Reponse { var code = 200; var type = "application/octet-stream"; var corps = Data(); var fichier: URL?; var entetes: [String: String] = [:] }
     private let file = DispatchQueue(label: "io.aura.lecteur.serveur")
     private var ecoute: NWListener?
     private var liens: [ObjectIdentifier: NWConnection] = [:]
@@ -68,6 +68,7 @@ final class ServeurLocal: @unchecked Sendable {
             r.corps = r.corps[r.corps.startIndex + b.lowerBound ..< r.corps.startIndex + b.upperBound]
             r.code = 206; plus = "Content-Range: bytes \(b.lowerBound)-\(b.upperBound - 1)/\(total)\r\n"
         }
+        for (k, v) in r.entetes { plus += "\(k): \(v)\r\n" }
         let tete = "HTTP/1.1 \(r.code) \(Self.mots[r.code] ?? "Status")\r\nContent-Type: \(r.type)\r\nContent-Length: \(r.corps.count)\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\n\(plus)Connection: close\r\n\r\n"
         let corps = lignes.first?.hasPrefix("HEAD") == true ? Data() : r.corps
         c.send(content: Data(tete.utf8) + corps, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in c.cancel() })

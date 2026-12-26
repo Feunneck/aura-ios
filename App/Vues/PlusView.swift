@@ -37,7 +37,7 @@ struct BoutonTelecharger: View {
         .confirmationDialog("Déjà sur ton iPhone", isPresented: $demander, titleVisibility: .visible) { Button("Supprimer le téléchargement", role: .destructive) { telechargements.retirer(id) } }
     }
     private func texte(_ t: Telecharge?) -> String {
-        switch t?.etat { case nil: "Télécharger"; case .attente: "En attente"; case .encours: "\(Int((t?.avancement ?? 0) * 100)) %"; case .pause: "En pause"; case .fini: "Téléchargé"; case .erreur: "Réessayer" }
+        switch t?.etat { case nil: "Télécharger"; case .attente: "En attente"; case .encours: telechargements.attendWifi ? "Attend le Wi-Fi" : "\(Int((t?.avancement ?? 0) * 100)) %"; case .pause: "En pause"; case .fini: "Téléchargé"; case .erreur: "Réessayer" }
     }
 }
 
@@ -54,6 +54,7 @@ struct TelechargementsView: View {
                 Section { ForEach(t.liste) { ligne($0) }.onDelete { i in i.map { t.liste[$0].id }.forEach(t.retirer) } } footer: { Text("\(Self.taille(t.place)) sur cet iPhone. Fais glisser vers la gauche pour supprimer.") }.listRowBackground(Color.carte)
             }
             if t.bloque, t.liste.contains(where: { $0.etat == .attente }) { Label("En attente : ton abonnement est utilisé par la lecture en cours.", systemImage: "hourglass").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
+            if t.attendWifi, t.liste.contains(where: { $0.etat == .encours || $0.etat == .attente }) { Label("Tu es en données cellulaires : désactive « Wi-Fi seulement » pour télécharger maintenant.", systemImage: "antenna.radiowaves.left.and.right").font(.footnote).foregroundStyle(.secondary).listRowBackground(Color.carte) }
             Section { Toggle("Wi-Fi seulement", isOn: $t.wifiSeul) } footer: { Text("Un seul téléchargement à la fois, en pause dès que tu regardes quelque chose par internet. Avant un voyage, rafraîchis Aura dans AltStore ou l'appli qui l'a installée : une appli expirée ne s'ouvre plus.") }.listRowBackground(Color.carte)
         }
         .scrollContentBackground(.hidden).navigationTitle("Téléchargements").barrePleine()
@@ -72,14 +73,20 @@ struct TelechargementsView: View {
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
-            }.buttonStyle(.plain).disabled(x.etat != .fini).accessibilityIdentifier("telechargement-\(x.id)")
+            }.buttonStyle(.plain).allowsHitTesting(x.etat == .fini).accessibilityIdentifier("telechargement-\(x.id)")
             if x.etat == .fini { Image(systemName: "play.circle.fill").font(.title2).foregroundStyle(LinearGradient.aura).accessibilityHidden(true) } else { BoutonTelecharger(id: x.id, lancer: {}, petit: true) }
         }.padding(.vertical, 3)
     }
     private func etat(_ x: Telecharge) -> String {
         switch x.etat {
-        case .fini: Self.taille(x.total); case .encours: "\(Self.taille(x.octets)) sur \(x.total > 0 ? Self.taille(x.total) : "?")"; case .attente: "En attente"; case .pause: "En pause"; case .erreur: x.motif ?? "Interrompu"
+        case .fini: Self.taille(x.total); case .encours: enCours(x); case .attente: "En attente"; case .pause: "En pause"; case .erreur: x.motif ?? "Interrompu"
         }
+    }
+    private func enCours(_ x: Telecharge) -> String {
+        if telechargements.attendWifi { return "En attente du Wi-Fi" }
+        if !Reseau.partage.enLigne { return "En attente du réseau" }
+        let t = x.total > 0 ? "\(Self.taille(x.octets)) sur \(Self.taille(x.total))" : Self.taille(x.octets)
+        return telechargements.vitesse.map { "\(t) · \(Self.taille(Int64($0)))/s" } ?? (x.octets > 0 ? "\(t) · en attente du serveur" : "Connexion au serveur…")
     }
     private func lire(_ x: Telecharge) {
         let j = Jouer(magasin: magasin, lecteur: lecteur, diffusion: diffusion)

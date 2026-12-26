@@ -8,6 +8,7 @@ import Observation
     private(set) var enLigne = true
     /// 4G, 5G, partage de connexion ou mode données réduites : on évite les gros téléchargements.
     @ObservationIgnored private(set) var cher = false
+    private(set) var cellulaire = false
     @ObservationIgnored private var connu = false
     @ObservationIgnored private let moniteur = NWPathMonitor()
 
@@ -19,9 +20,10 @@ import Observation
         if ProcessInfo.processInfo.arguments.contains("-horsligne") { enLigne = false; return }
         #endif
         moniteur.pathUpdateHandler = { p in
-            let oui = p.status != .unsatisfied, cher = p.isExpensive || p.isConstrained
+            let oui = p.status != .unsatisfied, cher = p.isExpensive || p.isConstrained, mobile = p.isExpensive
             Task { @MainActor in
                 Reseau.partage.cher = cher; Reseau.partage.connu = true
+                if Reseau.partage.cellulaire != mobile { Reseau.partage.cellulaire = mobile }
                 if Reseau.partage.enLigne != oui { Reseau.partage.enLigne = oui; if oui { Images.partage.oublierEchecs() } }
             }
         }
