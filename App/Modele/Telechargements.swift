@@ -55,8 +55,6 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var courant: String?
     @ObservationIgnored private var tache: URLSessionDataTask?
     @ObservationIgnored private var attendus: [String: Int64] = [:]
-    @ObservationIgnored var journal: [String] = []
-    private func noter(_ s: String) { journal.append(String(format: "%.1f ", Self.temps.truncatingRemainder(dividingBy: 1000)) + s) }
     @ObservationIgnored private var confiees: [String: URLSessionTask] = [:]
     @ObservationIgnored private var tour = 0
     @ObservationIgnored private var essais = 0
@@ -70,11 +68,12 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     static let morceau: Int64 = 48_000_000
     @ObservationIgnored private let dossier: URL
 
-    init(dossier: URL = URL.applicationSupportDirectory.appending(path: "Telechargements"), configuration: URLSessionConfiguration? = nil) {
+    init(dossier: URL = URL.applicationSupportDirectory.appending(path: "Telechargements"), configuration: URLSessionConfiguration? = nil, session: String = nomSession) {
         self.dossier = dossier
         wifiSeul = UserDefaults.standard.object(forKey: "telechargements.wifi") as? Bool ?? true
         super.init()
-        try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true)
+        // Lisible iPhone verrouillé : la télé continue de lire le film téléchargé, et iOS de compléter les autres.
+        try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
         // Un film se retélécharge : inutile de l'envoyer dans la sauvegarde iCloud de l'iPhone.
         var d = dossier, v = URLResourceValues(); v.isExcludedFromBackup = true; try? d.setResourceValues(v)
         if let x = try? Data(contentsOf: index), let l = try? JSONDecoder().decode([Telecharge].self, from: x) { liste = l; cles = Set(l.map(\.id)) }
@@ -82,7 +81,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         for u in contenu where u.pathExtension == "reprise" { try? FileManager.default.removeItem(at: u) }
         for i in liste.indices where liste[i].etat != .fini { liste[i].octets = surDisque(liste[i]) }
         let entetes = ["User-Agent": "Aura/0.9 (iPhone)", "Accept-Encoding": "identity"]
-        let f = (configuration?.copy() as? URLSessionConfiguration) ?? .background(withIdentifier: Self.nomSession)
+        let f = (configuration?.copy() as? URLSessionConfiguration) ?? .background(withIdentifier: session)
         f.isDiscretionary = false; f.sessionSendsLaunchEvents = true; f.httpMaximumConnectionsPerHost = 1; f.httpAdditionalHeaders = entetes
         fond = URLSession(configuration: f, delegate: self, delegateQueue: .main)
         let c = (configuration?.copy() as? URLSessionConfiguration) ?? .ephemeral
@@ -168,7 +167,6 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         Task { try? await Task.sleep(for: .milliseconds(700)); if actif, courant == nil || !attendus.isEmpty { recommencer() } }
     }
     @ObservationIgnored var sursis = 20.0
-    @ObservationIgnored var delaiFond = 4.0
     private func patienter() {
         let app = UIApplication.shared
         var garde = UIBackgroundTaskIdentifier.invalid
@@ -334,8 +332,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         func tache(_ plage: String?, _ a: Int64, _ b: Int64) {
             let t = fond.downloadTask(with: requete(u, plage)), n = "\(x.id)|\(a)|\(b)"
             // Le serveur compte encore un moment la connexion que l'appli vient de fermer.
-            t.earliestBeginDate = delaiFond > 0 ? .now.addingTimeInterval(delaiFond) : nil
-            noter("confie \(n)")
+            t.earliestBeginDate = .now.addingTimeInterval(4)
             t.taskDescription = n; attendus[n] = 0; confiees[n] = t; t.resume()
         }
         guard x.plage == true, x.total > 0 else { tache(nil, 0, -1); return }
@@ -359,7 +356,6 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo u: URL) {
         MainActor.assumeIsolated {
-            noter("livre \(t.taskDescription ?? "?") code \((t.response as? HTTPURLResponse)?.statusCode ?? -1) \(Self.taille(u))")
             guard let k = t.taskDescription, let m = Self.lire(k), let x = trouver(m.id), x.etat != .fini else { return }
             let code = (t.response as? HTTPURLResponse)?.statusCode ?? 200, n = Self.taille(u)
             attendus[k] = attendus[k].map { _ in 0 }
@@ -374,7 +370,6 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     nonisolated func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) {
         MainActor.assumeIsolated {
-            noter("fin \(t.taskDescription ?? "?") \((e as NSError?).map { "\($0.domain) \($0.code)" } ?? "ok")")
             guard let k = t.taskDescription, let m = Self.lire(k), confiees[k]?.taskIdentifier == t.taskIdentifier, confiees.removeValue(forKey: k) != nil, attendus.removeValue(forKey: k) != nil, courant == m.id, let x = trouver(m.id) else { return }
             changer(x.id) { $0.octets = surDisque(x) }
             guard attendus.isEmpty else { return }

@@ -314,18 +314,17 @@ final class AuraTests: XCTestCase {
         let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
         let u = URL(string: "http://127.0.0.1:\(port)/film.mp4")!
         var x = m.media(m.vitrine.filmParId[100]!); x.flux = [Flux(url: u, moteur: .natif, format: .mp4)]
-        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d, configuration: .ephemeral); defer { try? FileManager.default.removeItem(at: d) }
+        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d, session: "essai.\(UUID().uuidString)"); defer { try? FileManager.default.removeItem(at: d) }
         t.adresse = { _ in u }; t.sursis = 0
         func attendre(_ s: Double, _ c: () -> Bool) async throws { for _ in 0..<Int(s * 100) where !c() { try await Task.sleep(for: .milliseconds(10)) } }
-        for cas in ["ouverte", "reglage", "fermee", "fermeeSansDelai", "allerRetour", "lecture"] {
-            t.journal = []; t.delaiFond = cas == "fermeeSansDelai" ? 0 : 4
+        for cas in ["ouverte", "reglage", "fermee", "allerRetour", "lecture"] {
             t.wifiSeul = cas == "reglage"
             let debut = Date.now
             t.ajouter(x); try await attendre(10) { (t.liste.first?.total ?? 0) > 0 }
             let quand = t.liste.first?.octets ?? -1
             switch cas {
             case "reglage": t.wifiSeul = false
-            case "fermee", "fermeeSansDelai": t.premierPlan(false)
+            case "fermee": t.premierPlan(false)
             case "allerRetour": t.premierPlan(false); try await Task.sleep(for: .milliseconds(400)); t.premierPlan(true)
             case "lecture": XCTAssertTrue(t.bloquer(true) || t.liste.first?.etat == .fini); try await Task.sleep(for: .milliseconds(300)); t.bloquer(false)
             default: break
@@ -334,30 +333,12 @@ final class AuraTests: XCTestCase {
             print("CHANGE \(cas) : \(t.liste.first?.etat.rawValue ?? "?") \(t.liste.first?.motif ?? "") bascule à \(quand), \(Date.now.timeIntervalSince(debut)) s")
             XCTAssertEqual(t.liste.first?.etat, .fini, cas)
             if let f = t.local("film-100") { XCTAssertTrue(FileManager.default.contentsEqual(atPath: f.path, andPath: gros.path), cas) }
-            if cas.hasPrefix("fermee") { print("JOURNAL \(cas) actif \(t.actif) : " + t.journal.joined(separator: " | ")); t.premierPlan(true); try await Task.sleep(for: .seconds(1)) }
+            if cas == "fermee" { t.premierPlan(true); try await Task.sleep(for: .seconds(1)) }
             t.retirer("film-100")
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: d.path), ["liste.json"], cas)
         }
         t.adresse = { _ in URL(string: "http://127.0.0.1:\(port)/absent.mp4")! }
         t.ajouter(x); try await attendre(10) { t.liste.first?.etat == .erreur }; XCTAssertEqual(t.liste.first?.etat, .erreur); t.retirer("film-100")
-    }
-    func testTemoinFond() async throws {
-        let f = URL.temporaryDirectory.appending(path: "temoin"); try Data(count: 3_000_000).write(to: f)
-        nonisolated(unsafe) var vues: [String] = []
-        let s = ServeurLocal { l in vues.append(l); return .init(type: "video/mp4", fichier: f) }
-        let ouvert = await s.demarrer(), port = try XCTUnwrap(ouvert); defer { s.arreter() }
-        final class D: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-            var l: [String] = []
-            func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo u: URL) { l.append("\(t.taskDescription!) livre \((t.response as? HTTPURLResponse)?.statusCode ?? 0)") }
-            func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) { l.append("\(t.taskDescription!) fin \(String(describing: e))") }
-        }
-        let d = D(), se = URLSession(configuration: .background(withIdentifier: "temoin.\(UUID().uuidString)"), delegate: d, delegateQueue: .main)
-        for (n, u, p) in [("local", "http://127.0.0.1:\(port)/a.mp4", false), ("plage", "http://127.0.0.1:\(port)/b.mp4", true), ("web", "https://www.apple.com/robots.txt", false)] {
-            var r = URLRequest(url: URL(string: u)!); if p { r.setValue("bytes=1000-2000", forHTTPHeaderField: "Range") }
-            let t = se.downloadTask(with: r); t.taskDescription = n; t.resume()
-        }
-        for _ in 0..<60 where d.l.count < 6 { try await Task.sleep(for: .seconds(1)) }
-        print("TEMOIN \(d.l) | serveur \(vues)"); se.invalidateAndCancel()
     }
     func testPlage() {
         XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.0, 100); XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.1, 1000)
