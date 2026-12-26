@@ -61,6 +61,8 @@ final class VueApple: UIView {
         player.publisher(for: \.timeControlStatus).receive(on: DispatchQueue.main).sink { [weak self] s in
             MainActor.assumeIsolated {
                 guard let self, self.player.currentItem != nil else { return }
+                // Tant que l'image n'avance pas, l'écran reste sur le chargement.
+                if self.retenu, s != .paused { return }
                 self.evenement?(s == .playing ? .lecture : s == .paused ? .pause : .attente)
             }
         }.store(in: &suivi)
@@ -81,10 +83,69 @@ final class VueApple: UIView {
         centre.publisher(for: AVPlayerItem.didPlayToEndTimeNotification, object: item).receive(on: DispatchQueue.main).sink { [weak self] _ in
             MainActor.assumeIsolated { self?.evenement?(.fin) }
         }.store(in: &suivi)
+        if soigne { amorcer(item) }
         player.replaceCurrentItem(with: item)
         if position > 0 { player.seek(to: CMTime(seconds: position, preferredTimescale: 600)) }
         player.play()
         if rapide { elancer(item) }
+    }
+    // MARK: démarrage soigné
+
+    /// Un morceau de direct commence souvent entre deux images complètes : le son partirait aussitôt,
+    /// devant une première image figée, en avance de plusieurs secondes.
+    var soigne = false
+    private(set) var retenu = false
+    /// Secondes sans image sautées au démarrage, pour les infos de lecture.
+    private(set) var saut = 0.0
+    private var amorce: Task<Void, Never>?
+    private func amorcer(_ item: AVPlayerItem) {
+        retenu = true; player.isMuted = true
+        let sortie = AVPlayerItemVideoOutput(pixelBufferAttributes: nil)
+        item.add(sortie)
+        amorce = Task { [weak self, weak item] in
+            var vues: [Double] = [], essais = 0, joue = 0, saute = false
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(40))
+                guard let self, let item, self.player.currentItem === item, !Task.isCancelled else { return }
+                guard item.status == .readyToPlay else { continue }
+                essais += 1
+                let t = item.currentTime(), enLecture = self.player.timeControlStatus == .playing
+                if enLecture { joue += 1 }
+                if let p = Self.image(sortie, t), vues.last.map({ p > $0 + 0.001 }) ?? true { vues.append(p) }
+                // Deux images de suite, à l'heure du son : l'image avance.
+                if enLecture, vues.count >= 2, let p = vues.last, abs(p - t.seconds) < 0.4 { break }
+                // Vers une télé, sans piste vidéo, ou rien de mesurable en quatre secondes de lecture : on n'attend plus.
+                if self.enExterieur || (enLecture && self.sansPisteVideo) || joue > 100 { break }
+                guard !saute, essais > 3, let r = self.reserve, r > 0.8 else { continue }
+                // Pas d'image maintenant, mais une plus loin dans ce qui est déjà reçu : on y va.
+                if let p = vues.last, p > t.seconds + 0.3, p - t.seconds < r - 0.4 { saute = true; self.sauter(item, t.seconds, p); vues = []; continue }
+                if vues.isEmpty, let p = stride(from: 0.2, to: min(r - 0.4, 12), by: 0.2).lazy.compactMap({ Self.image(sortie, t + CMTime(seconds: $0, preferredTimescale: 600)) }).first(where: { $0 > t.seconds + 0.3 }) { saute = true; self.sauter(item, t.seconds, p) }
+            }
+            guard let self, let item, !Task.isCancelled, self.player.currentItem === item else { return }
+            item.remove(sortie)
+            self.relacher()
+        }
+    }
+    private func sauter(_ item: AVPlayerItem, _ de: Double, _ a: Double) {
+        saut = a - de
+        item.seek(to: CMTime(seconds: a, preferredTimescale: 90_000), toleranceBefore: .zero, toleranceAfter: CMTime(value: 1, timescale: 25)) { [weak self, weak item] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                guard let self, let item, self.player.currentItem === item, self.player.timeControlStatus != .paused else { return }
+                if self.reserve ?? 0 > 0.8 { self.player.playImmediately(atRate: self.rythme) }
+            } }
+        }
+    }
+    /// L'instant de l'image que le lecteur montrerait à `t`, s'il en a une.
+    private static func image(_ s: AVPlayerItemVideoOutput, _ t: CMTime) -> Double? {
+        var vu = CMTime.invalid
+        guard s.hasNewPixelBuffer(forItemTime: t), s.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &vu) != nil else { return nil }
+        return vu.isNumeric ? vu.seconds : t.seconds
+    }
+    private func relacher() {
+        amorce?.cancel(); amorce = nil
+        guard retenu else { return }
+        retenu = false; player.isMuted = false
+        switch player.timeControlStatus { case .playing: evenement?(.lecture); case .paused: evenement?(.pause); default: evenement?(.attente) }
     }
     /// En direct, iOS attend souvent bien plus d'avance que nécessaire : deux secondes suffisent pour démarrer.
     /// Si l'avance vient à manquer, il se remet de lui-même en attente.
@@ -161,7 +222,7 @@ final class VueApple: UIView {
     func choisirTexte(_ id: Int?) { choisir(.legible, id) }
     func remplir(_ oui: Bool) { vueApple.couche.videoGravity = oui ? .resizeAspectFill : .resizeAspect }
     func vitesse(_ v: Float) { rythme = v; player.defaultRate = v; if player.timeControlStatus != .paused { player.rate = v } }
-    func fermer() { evenement = nil; suivi = []; player.pause(); player.replaceCurrentItem(with: nil); groupes = [:] }
+    func fermer() { amorce?.cancel(); evenement = nil; suivi = []; player.pause(); player.replaceCurrentItem(with: nil); groupes = [:] }
 }
 
 // MARK: VLC
@@ -194,7 +255,29 @@ final class VueApple: UIView {
         m.addOption(":http-reconnect")
         if position > 0 { m.addOption(":start-time=\(Int(position))") }
         player.media = m
+        if direct { amorcer(m) }
         player.play()
+    }
+    /// Le son attend que l'image avance vraiment : VLC montre la première image bien avant son heure.
+    private(set) var retenu = false
+    private var amorce: Task<Void, Never>?
+    private func amorcer(_ m: VLCMedia) {
+        retenu = true
+        amorce = Task { [weak self] in
+            var joue = 0
+            while !Task.isCancelled {
+                // Le son n'existe qu'une fois le flux ouvert : on le coupe dès qu'il apparaît.
+                if let s = self?.player.audio, s.volume != 0 { s.volume = 0 }
+                try? await Task.sleep(for: .milliseconds(60))
+                guard let self, !Task.isCancelled else { return }
+                if self.player.isPlaying, self.player.time.intValue > 0 { joue += 1 }
+                if m.statistics.displayedPictures >= 4 || joue > 100 { break }
+            }
+            guard let self, !Task.isCancelled else { return }
+            self.amorce = nil; self.retenu = false
+            self.player.audio?.volume = 100
+            if self.player.isPlaying, !self.enLecture { self.enLecture = true; self.evenement?(.lecture) }
+        }
     }
     nonisolated func mediaPlayerStateChanged(_ n: Notification) {
         DispatchQueue.main.async { MainActor.assumeIsolated { self.changer() } }
@@ -202,7 +285,7 @@ final class VueApple: UIView {
     nonisolated func mediaPlayerTimeChanged(_ n: Notification) {
         DispatchQueue.main.async { MainActor.assumeIsolated {
             // VLC annonce « tampon » même quand l'image avance : seul le temps qui passe fait foi.
-            if !self.enLecture, self.player.isPlaying { self.enLecture = true; self.evenement?(.lecture) }
+            if !self.enLecture, !self.retenu, self.player.isPlaying { self.enLecture = true; self.evenement?(.lecture) }
             let n = Int(self.player.numberOfAudioTracks) + Int(self.player.numberOfSubtitlesTracks)
             if n != self.nbPistes { self.nbPistes = n; self.evenement?(.pistes) }
         } }
@@ -247,7 +330,7 @@ final class VueApple: UIView {
     }
     func vitesse(_ v: Float) { player.rate = v }
     func fermer() {
-        evenement = nil; player.delegate = nil
+        amorce?.cancel(); evenement = nil; player.delegate = nil
         // L'arrêt de VLC peut durer : hors du fil principal, l'écran ne se fige pas.
         let p = player
         Self.arrets += 1

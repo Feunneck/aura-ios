@@ -297,6 +297,7 @@ final class Lecteur {
         flux = f; etat = .attente; langueReglee = false; demarre = false; sain = 0; imageVue = false; aveugle = 0; sansPiste = 0; sansImage = false
         let m: any Moteur = f.moteur == .natif ? MoteurApple() : MoteurVLC()
         if media?.enDirect == true { (m as? MoteurApple)?.rapide = elance; (m as? MoteurVLC)?.direct = true }
+        (m as? MoteurApple)?.soigne = f.format == .hls
         moteur = m; ouvertA = Self.temps
         m.evenement = { [weak self, weak m] e in if let self, let m, m === self.moteur { self.recevoir(e) } }
         if let a = m as? MoteurApple { pip.brancher(a.vueApple.couche) }
@@ -463,7 +464,7 @@ final class Lecteur {
     private func lancerDiffere(_ u: URL, a p: Double) {
         langueReglee = false; demarre = false; sain = 0; position = p
         let m: any Moteur
-        if flux?.moteur == .vlc { m = MoteurVLC() } else { let a = MoteurApple(); a.suivreDirect = false; m = a }
+        if flux?.moteur == .vlc { m = MoteurVLC() } else { let a = MoteurApple(); a.suivreDirect = false; a.soigne = true; m = a }
         moteur = m
         m.evenement = { [weak self, weak m] e in if let self, let m, m === self.moteur { self.recevoir(e) } }
         if let a = m as? MoteurApple { pip.brancher(a.vueApple.couche) }

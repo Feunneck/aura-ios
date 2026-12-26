@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import Aura
 
@@ -129,6 +130,31 @@ final class AuraTests: XCTestCase {
         t.ajouter(m.media(f)); XCTAssertEqual(t.cle(f), t.liste[0].id)
         t.archiver(); XCTAssertNil(t.cle(f)); XCTAssertEqual(t.liste.count, 1); t.archiver(); XCTAssertEqual(t.liste[0].id.components(separatedBy: Telecharge.ancien).count, 2)
         t.ajouter(m.media(f)); XCTAssertEqual(t.liste.count, 2); XCTAssertNotEqual(t.liste[0].fichier, t.liste[1].fichier); XCTAssertNotNil(t.cle(f))
+    }
+    /// Un direct qui commence quatre secondes avant sa première image complète : ni son seul, ni image figée.
+    @MainActor func testDemarrageDuDirect() async throws {
+        let b = Bundle(for: Self.self)
+        for premier in [0, 1] {
+            let s = ServeurLocal { l in
+                if l.contains(".m3u8") { return .init(type: "application/vnd.apple.mpegurl", corps: Data(("#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:3\n#EXT-X-MEDIA-SEQUENCE:\(premier)\n" + (premier..<8).map { "#EXTINF:1.96,\n/\($0).ts\n" }.joined() + "#EXT-X-ENDLIST\n").utf8)) }
+                guard let n = l.split(separator: "/").dropFirst().first?.prefix(1), let u = b.url(forResource: "direct-\(n)", withExtension: "seg") else { return .init(code: 404) }
+                return .init(type: "video/mp2t", fichier: u)
+            }
+            let ouvert = await s.demarrer(), port = try XCTUnwrap(ouvert)
+            let m = MoteurApple(); m.rapide = true; m.soigne = true
+            let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 180)); m.vue.frame = w.bounds; w.addSubview(m.vue); w.isHidden = false
+            var pret: Date?, sonSeul = false; let debut = Date.now
+            m.evenement = { if case .lecture = $0, pret == nil { pret = .now; sonSeul = m.player.isMuted } }
+            m.ouvrir(URL(string: "http://127.0.0.1:\(port)/l.m3u8")!, a: 0)
+            for _ in 0..<300 where pret == nil { try await Task.sleep(for: .milliseconds(50)); if m.retenu { XCTAssertTrue(m.player.isMuted) } }
+            let delai = try XCTUnwrap(pret, "jamais démarré").timeIntervalSince(debut)
+            // À partir de là, les images doivent défiler à l'heure du son.
+            let o = AVPlayerItemVideoOutput(pixelBufferAttributes: nil); m.player.currentItem?.add(o); var ecarts: [Double] = []
+            for _ in 0..<25 { try await Task.sleep(for: .milliseconds(40)); let t = m.player.currentTime(); var v = CMTime.invalid; if o.hasNewPixelBuffer(forItemTime: t), o.copyPixelBuffer(forItemTime: t, itemTimeForDisplay: &v) != nil { ecarts.append(abs(v.seconds - t.seconds)) } }
+            print("Démarrage \(premier) : \(delai) s, position \(m.position), saut \(m.saut), images \(ecarts.count), écart \(ecarts.max() ?? -1)")
+            XCTAssertFalse(sonSeul); XCTAssertFalse(m.player.isMuted); XCTAssertGreaterThan(ecarts.count, 5); XCTAssertLessThan(ecarts.max() ?? 9, 0.3)
+            m.fermer(); s.arreter()
+        }
     }
     /// Vu et entamé se lisent sur les affiches ; marquer comme vu vaut pour toutes les versions.
     @MainActor func testVus() async throws {
