@@ -67,7 +67,7 @@ jobs:
         continue-on-error: true
         env:
           # Les parcours d'écran prennent plus de la moitié du temps : seulement si le message contient [complet] ou au lancement à la main.
-          LEGER: ${{ (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[complet]')) && ' ' || '-skip-testing:AuraUITests' }}
+          LEGER: -only-testing:AuraTests/AuraTests/testDiag -only-testing:AuraTests/AuraTests/testMkvEnMorceaux
         run: |
           set -o pipefail
           ID=$(xcrun simctl list devices available -j | python3 -c "

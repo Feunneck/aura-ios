@@ -380,6 +380,22 @@ final class AuraTests: XCTestCase {
         let plan = EnvoiTele.plan(Media(id: "film-1", titre: "", sousTitre: "", image: nil, contexte: .externe(direct: false), flux: Magasin.locaux(u)))
         XCTAssertEqual(plan.map(\.decoupe), [true, false])
     }
+    func testDiag() throws {
+        let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv")), m = try XCTUnwrap(Matroska(u))
+        for p in m.sons {
+            print("DIAG \(p.codec) \(p.frequence) \(p.canaux) prive \(p.prive.count)")
+            var l: [(Data, Int64)] = []
+            m.parcourir(m.reperes[0].groupe) { b, _ in if b.piste == p.numero { for z in b.images { l.append((m.octets(z), Int64((m.secondes(b.temps) * 48000).rounded()))) } }; return l.count < 40 }
+            print("DIAG paquets \(l.count) \(l.first?.0.prefix(8).map { String($0, radix: 16) } ?? [])")
+            let t = Date.now, s = p.prive.withUnsafeBytes { aura_son_ouvrir(p.codec, Int32(p.frequence), Int32(p.canaux), $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count)) }
+            print("DIAG ouvert \(s != nil)"); guard let s else { continue }
+            for (d, _) in l.prefix(5) { var o: UnsafePointer<Float>?; print("DIAG decode \(d.withUnsafeBytes { aura_son_decoder(s, $0.bindMemory(to: UInt8.self).baseAddress, Int32($0.count), &o) })") }
+            aura_son_fermer(s)
+            let r = DecodeurSon.stereo(p, l); print("DIAG stereo \(r?.sons.count ?? -1) en \(Date.now.timeIntervalSince(t)) s")
+        }
+        let mix = [Float](repeating: 0.1, count: 20 * 2048); var o = [UInt8](repeating: 0, count: 20 * 1536), t = [Int32](repeating: 0, count: 20)
+        print("DIAG aac \(aura_aac_encoder(mix, 20, &o, Int32(o.count), &t)) \(t)")
+    }
     func testPlage() {
         XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.0, 100); XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.1, 1000)
         XCTAssertEqual(Ecrivain.plage("bytes 0-9/*")?.1, 0); XCTAssertNil(Ecrivain.plage(nil)); XCTAssertNil(Ecrivain.plage("n'importe quoi"))

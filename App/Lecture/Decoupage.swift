@@ -14,6 +14,8 @@ final class Decoupage: @unchecked Sendable {
     private let fin: Double
     private let conversion: Conversion
     private let choisi: Int
+    /// Faux si la télé ne pourra pas avancer ni reprendre au milieu du film.
+    let reprises: Bool
     /// Sous-titres ajoutés par Aura, déjà au format WebVTT.
     var ajout: String?
     private static let horloge = 90_000.0
@@ -40,13 +42,42 @@ final class Decoupage: @unchecked Sendable {
         }
         guard !l.isEmpty || m.sons.isEmpty else { return nil }
         var b: [(Double, Int)] = []
-        for r in m.reperes { let t = m.secondes(r.temps); if b.isEmpty || t - b[b.count - 1].0 >= 6 { b.append((t, r.groupe)) } }
+        // Chrome, donc la télé, n'accepte de reprendre une vidéo H.264 que sur une image qui remet tout à zéro (IDR).
+        // D'autres images complètes portent la même marque dans le MKV : on les évite, sauf si le film n'a presque que ça.
+        var reperes = m.reperes
+        if v.codec == "V_MPEG4/ISO/AVC" {
+            let n = Int(v.prive[v.prive.startIndex + 4] & 3) + 1, francs = reperes.filter { Self.franche(m, v, $0, n) }
+            let instants = francs.map { m.secondes($0.temps) } + [max(m.duree, m.secondes(reperes[reperes.count - 1].temps))]
+            let ecart = zip(instants, instants.dropFirst()).map { $1 - $0 }.max() ?? .infinity
+            reprises = francs.count == reperes.count || ecart < 40
+            if reprises, let p = francs.first, p.temps <= reperes[0].temps { reperes = francs }
+        } else { reprises = true }
+        for r in reperes { let t = m.secondes(r.temps); if b.isEmpty || t - b[b.count - 1].0 >= 6 { b.append((t, r.groupe)) } }
         fin = max(m.duree, b[b.count - 1].0 + 1)
         // Un dernier morceau minuscule se joint au précédent.
         if b.count > 1, fin - b[b.count - 1].0 < 1 { b.removeLast() }
         mkv = m; video = v; sons = l; bornes = b.map { (temps: $0.0, groupe: $0.1) }; self.conversion = conversion
         choisi = l.firstIndex { ($0.langue == "fr") == francais } ?? l.firstIndex { $0.piste.defaut } ?? 0
     }
+    private static func franche(_ m: Matroska, _ v: Matroska.Piste, _ r: (temps: Int64, groupe: Int), _ n: Int) -> Bool {
+        var idr = false, vus = 0
+        m.parcourir(r.groupe) { b, _ in
+            vus += 1
+            guard b.piste == v.numero, b.temps == r.temps, let z = b.images.first else { return vus < 2000 }
+            // Tête de l'image : réglages éventuels, puis la première tranche dit tout.
+            let d = v.entete + m.octets(z.lowerBound..<min(z.upperBound, z.lowerBound + 4096)), l = [UInt8](d)
+            var i = 0
+            while i + n < l.count {
+                let t = l[i..<(i + n)].reduce(0) { $0 << 8 | Int($1) }, genre = l[i + n] & 31
+                if genre == 5 { idr = true; break }
+                if genre == 1 || t <= 0 { break }
+                i += n + t
+            }
+            return false
+        }
+        return idr
+    }
+    var sonsCourants: Bool { sons.allSatisfy { Self.sonCourant($0.piste.codec) } }
     var nombre: Int { bornes.count }
     /// Tous les sons à convertir passent-ils ? Vérifié une fois, sur le premier morceau.
     var pret: Bool { sons.allSatisfy { !$0.converti || (morceau($0, 0)?.count ?? 0) > 200 } }

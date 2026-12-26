@@ -28,7 +28,7 @@ static enum AVCodecID trouver(const char *n) {
 int aura_son_connu(const char *n) { enum AVCodecID i = trouver(n); return i != AV_CODEC_ID_NONE && avcodec_find_decoder(i) != NULL; }
 
 AuraSon *aura_son_ouvrir(const char *codec, int frequence, int canaux, const uint8_t *prive, int taille) {
-    av_log_set_level(AV_LOG_QUIET);
+    av_log_set_level(AV_LOG_VERBOSE);
     const AVCodec *d = avcodec_find_decoder(trouver(codec));
     if (!d) return NULL;
     AuraSon *s = av_mallocz(sizeof *s);
@@ -91,7 +91,7 @@ void aura_son_fermer(AuraSon *s) {
 }
 
 int aura_aac_encoder(const float *sons, int images, uint8_t *sortie, int place, int *tailles) {
-    av_log_set_level(AV_LOG_QUIET);
+    av_log_set_level(AV_LOG_VERBOSE);
     const AVCodec *d = avcodec_find_encoder(AV_CODEC_ID_AAC);
     AVCodecContext *c = d ? avcodec_alloc_context3(d) : NULL;
     AVFrame *f = av_frame_alloc();

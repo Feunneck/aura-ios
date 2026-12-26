@@ -43,7 +43,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
                 let d = Matroska(url).flatMap { Decoupage($0, francais: francais, conversion: SonTele.conversion) }
                 d?.ajout = ajout
                 // Le premier morceau de chaque son est essayé tout de suite : mieux vaut changer de méthode ici que devant une télé muette.
-                s.resume(returning: d.flatMap { $0.pret ? $0 : nil })
+                // Et si la télé ne pouvait pas avancer dans ces morceaux, le fichier tel quel reste préférable quand son son est courant.
+                s.resume(returning: d.flatMap { $0.pret && ($0.reprises || !$0.sonsCourants) ? $0 : nil })
             }
         }
         guard let d else { return nil }
