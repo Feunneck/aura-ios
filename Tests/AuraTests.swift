@@ -314,7 +314,7 @@ final class AuraTests: XCTestCase {
         let m = Magasin(reglages: UserDefaults(suiteName: UUID().uuidString)!); await m.ouvrirDemo()
         let u = URL(string: "http://127.0.0.1:\(port)/film.mp4")!
         var x = m.media(m.vitrine.filmParId[100]!); x.flux = [Flux(url: u, moteur: .natif, format: .mp4)]
-        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d); defer { try? FileManager.default.removeItem(at: d) }
+        let d = URL.temporaryDirectory.appending(path: UUID().uuidString), t = Telechargements(dossier: d, configuration: .ephemeral); defer { try? FileManager.default.removeItem(at: d) }
         t.adresse = { _ in u }; t.sursis = 0
         func attendre(_ s: Double, _ c: () -> Bool) async throws { for _ in 0..<Int(s * 100) where !c() { try await Task.sleep(for: .milliseconds(10)) } }
         for cas in ["ouverte", "reglage", "fermee", "fermeeSansDelai", "allerRetour", "lecture"] {
@@ -340,6 +340,24 @@ final class AuraTests: XCTestCase {
         }
         t.adresse = { _ in URL(string: "http://127.0.0.1:\(port)/absent.mp4")! }
         t.ajouter(x); try await attendre(10) { t.liste.first?.etat == .erreur }; XCTAssertEqual(t.liste.first?.etat, .erreur); t.retirer("film-100")
+    }
+    func testTemoinFond() async throws {
+        let f = URL.temporaryDirectory.appending(path: "temoin"); try Data(count: 3_000_000).write(to: f)
+        nonisolated(unsafe) var vues: [String] = []
+        let s = ServeurLocal { l in vues.append(l); return .init(type: "video/mp4", fichier: f) }
+        let ouvert = await s.demarrer(), port = try XCTUnwrap(ouvert); defer { s.arreter() }
+        final class D: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+            var l: [String] = []
+            func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didFinishDownloadingTo u: URL) { l.append("\(t.taskDescription!) livre \((t.response as? HTTPURLResponse)?.statusCode ?? 0)") }
+            func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) { l.append("\(t.taskDescription!) fin \(String(describing: e))") }
+        }
+        let d = D(), se = URLSession(configuration: .background(withIdentifier: "temoin.\(UUID().uuidString)"), delegate: d, delegateQueue: .main)
+        for (n, u, p) in [("local", "http://127.0.0.1:\(port)/a.mp4", false), ("plage", "http://127.0.0.1:\(port)/b.mp4", true), ("web", "https://www.apple.com/robots.txt", false)] {
+            var r = URLRequest(url: URL(string: u)!); if p { r.setValue("bytes=1000-2000", forHTTPHeaderField: "Range") }
+            let t = se.downloadTask(with: r); t.taskDescription = n; t.resume()
+        }
+        for _ in 0..<60 where d.l.count < 6 { try await Task.sleep(for: .seconds(1)) }
+        print("TEMOIN \(d.l) | serveur \(vues)"); se.invalidateAndCancel()
     }
     func testPlage() {
         XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.0, 100); XCTAssertEqual(Ecrivain.plage("bytes 100-999/1000")?.1, 1000)
