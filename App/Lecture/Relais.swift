@@ -10,6 +10,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private var jeton = ""
     private var guichet = Guichet()
     private var clients: [Int: Client] = [:]
+    /// Demandes qui attendent que le fournisseur libère la connexion d'avant.
+    private var enPause: [ObjectIdentifier: Client] = [:]
     private var fichiers: [ObjectIdentifier: NWConnection] = [:]
     private var session: URLSession!
 
@@ -58,8 +60,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     func arreter() {
         file.async {
             self.ecoute?.cancel(); self.ecoute = nil; self.jeton = ""; self.guichet = Guichet()
-            for (_, c) in self.clients { c.tache?.cancel(); c.lien.cancel() }
-            self.clients = [:]
+            self.toutLacher()
             for c in self.fichiers.values { c.cancel() }
             self.fichiers = [:]
         }
@@ -102,15 +103,31 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         for l in lignes.dropFirst() where l.lowercased().hasPrefix("range:") { r.setValue(l.dropFirst(6).trimmingCharacters(in: .whitespaces), forHTTPHeaderField: "Range") }
         r.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         // Un film se lit par une seule connexion : quand la télé en ouvre une autre ailleurs dans le fichier, l'ancienne doit céder la place.
-        if !["m3u8", "ts", "m4s", "aac", "vtt", "key"].contains(url.pathExtension.lowercased()) {
-            for (n, a) in clients where a.origine == url && !a.liste { a.vivant = false; a.tache?.cancel(); a.lien.cancel(); clients[n] = nil }
+        var remplace = false
+        if mots[0] == "GET", !["m3u8", "ts", "m4s", "aac", "vtt", "key"].contains(url.pathExtension.lowercased()) {
+            for a in Array(clients.values) + Array(enPause.values) where a.origine == url && !a.liste { remplace = remplace || a.tache != nil; lacher(a) }
         }
         let k = Client(c, url, r)
         // La télé a raccroché : on libère aussitôt la connexion au fournisseur.
         c.stateUpdateHandler = { [weak self, weak k] s in
-            switch s { case .failed, .cancelled: k?.vivant = false; if let t = k?.tache { t.cancel(); self?.clients[t.taskIdentifier] = nil }; default: break }
+            switch s { case .failed, .cancelled: if let k { self?.lacher(k) }; default: break }
         }
-        demander(k)
+        if remplace { patienter(k, 0.6) } else { demander(k) }
+    }
+    private func lacher(_ k: Client) {
+        k.vivant = false; enPause[ObjectIdentifier(k)] = nil
+        if let t = k.tache { t.cancel(); clients[t.taskIdentifier] = nil; k.tache = nil }
+        if k.lien.state != .cancelled { k.lien.cancel() }
+    }
+    private func toutLacher() {
+        for k in Array(clients.values) + Array(enPause.values) { lacher(k) }
+        clients = [:]; enPause = [:]
+        for c in fichiers.values { c.cancel() }
+        fichiers = [:]
+    }
+    private func patienter(_ k: Client, _ s: Double) {
+        enPause[ObjectIdentifier(k)] = k
+        file.asyncAfter(deadline: .now() + s) { [weak self] in if let self, self.enPause.removeValue(forKey: ObjectIdentifier(k)) != nil, k.vivant { self.demander(k) } }
     }
     private func demander(_ k: Client) {
         let t = session.dataTask(with: k.requete)
@@ -125,7 +142,7 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     /// Vrai si l'iPhone a de l'avance que la télé n'a pas encore prise : c'est alors le Wi-Fi entre les deux qui traîne.
     var enAvance: Bool { file.sync { !fichiers.isEmpty || clients.values.contains { $0.enAttente > 2_000_000 } } }
     /// Une nouvelle tentative ne doit pas trouver la précédente encore branchée au fournisseur.
-    func couper() { file.async { for (_, c) in self.clients { c.vivant = false; c.tache?.cancel(); c.lien.cancel() }; self.clients = [:]; for c in self.fichiers.values { c.cancel() }; self.fichiers = [:] } }
+    func couper() { file.async { self.toutLacher() } }
     /// Un film téléchargé, lu par petits morceaux au rythme de la télé.
     private func servirFichier(_ c: NWConnection, _ u: URL, tete seule: Bool, bornes ligne: String?) {
         guard let f = try? FileHandle(forReadingFrom: u), let fin = try? f.seekToEnd(), fin > 0 else { repondre(c, 404, ["Content-Length": "0"]); return }
@@ -163,8 +180,8 @@ final class Relais: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     func urlSession(_ s: URLSession, dataTask t: URLSessionDataTask, didReceive r: URLResponse, completionHandler suite: @escaping (URLSession.ResponseDisposition) -> Void) {
         guard let k = clients[t.taskIdentifier], let h = r as? HTTPURLResponse else { suite(.cancel); return }
         if Self.passager(h.statusCode), k.essais < 3 {
-            k.essais += 1; clients[t.taskIdentifier] = nil; suite(.cancel)
-            file.asyncAfter(deadline: .now() + 0.8 * Double(k.essais)) { [weak self] in if k.vivant, let self, !self.jeton.isEmpty { self.demander(k) } }
+            k.essais += 1; clients[t.taskIdentifier] = nil; k.tache = nil; suite(.cancel)
+            patienter(k, 0.8 * Double(k.essais))
             return
         }
         k.url = h.url ?? k.url

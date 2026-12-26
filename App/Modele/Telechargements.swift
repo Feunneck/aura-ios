@@ -161,15 +161,15 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         guard pret else { return }
         // Sortie brève (répondre à un message) : la connexion en cours tient encore un peu et rien n'est coupé.
         guard oui else { if tache != nil, sursis > 0 { patienter() } else { recommencer() }; return }
-        if tache != nil { return }
+        if courant != nil, attendus.isEmpty { return }
         // iOS livre d'abord ce qu'il a terminé pendant l'absence.
-        Task { try? await Task.sleep(for: .milliseconds(700)); if actif, tache == nil { recommencer() } }
+        Task { try? await Task.sleep(for: .milliseconds(700)); if actif, courant == nil || !attendus.isEmpty { recommencer() } }
     }
     @ObservationIgnored var sursis = 20.0
     private func patienter() {
         let app = UIApplication.shared
         var garde = UIBackgroundTaskIdentifier.invalid
-        func finir() { guard garde != .invalid else { return }; if !actif, tache != nil { recommencer() }; app.endBackgroundTask(garde); garde = .invalid }
+        func finir() { guard garde != .invalid else { return }; if !actif, courant != nil, attendus.isEmpty { recommencer() }; app.endBackgroundTask(garde); garde = .invalid }
         garde = app.beginBackgroundTask { MainActor.assumeIsolated { finir() } }
         guard garde != .invalid else { recommencer(); return }
         Task { for _ in 0..<Int(sursis * 2) where !actif && garde != .invalid { try? await Task.sleep(for: .milliseconds(500)) }; finir() }
@@ -302,10 +302,10 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         case .fin(let erreur):
             tache = nil
             if erreur == .disque { echouer(x.id, "Plus assez de place sur l'iPhone"); return }
-            let suivant = morceaux(x).first?.debut
+            let ecrits = Self.taille(partie(x)), suivant = morceaux(x).first { $0.debut >= ecrits }?.debut
             if complet(x) || (erreur == nil && x.total == 0 && suivant == nil) { finir(x); return }
             // Le trou devant un morceau livré par iOS est comblé.
-            if erreur == nil, suivant == Self.taille(partie(x)) { recoller(x) { x in self.poursuivre(x, u) }; return }
+            if erreur == nil, suivant == ecrits { recoller(x) { x in self.poursuivre(x, u) }; return }
             insister(x, u, max: 8, pause: 2, "Téléchargement interrompu")
         }
     }
@@ -317,7 +317,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         Task {
             try? await Task.sleep(for: .seconds(min(30, pause * Double(e))))
             guard tour == t, courant == x.id, let x = trouver(x.id) else { return }
-            demander(x, u)
+            poursuivre(x, u)
         }
     }
 
