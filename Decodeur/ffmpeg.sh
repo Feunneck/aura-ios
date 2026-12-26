@@ -12,7 +12,7 @@ faire() { # nom, sdk, cible
   make -j"$(sysctl -n hw.ncpu)" install >> ../"$1".txt 2>&1 || { tail -30 ../"$1".txt; exit 1; }
   # VLC contient déjà un autre FFmpeg : ici, seules les fonctions aura_* restent visibles.
   xcrun -sdk "$2" clang -target "$3" -isysroot "$s" -Os -c -Ifini/include "$ICI/Decodeur/aura_son.c" -o aura_son.o
-  xcrun -sdk "$2" clang -target "$3" -isysroot "$s" -nostdlib -r -Wl,-d -Wl,-exported_symbol,'_aura_*' -o son.o aura_son.o fini/lib/libavcodec.a fini/lib/libswresample.a fini/lib/libavutil.a
+  xcrun -sdk "$2" clang -target "$3" -isysroot "$s" -nostdlib -r -Wl,-exported_symbol,'_aura_*' -o son.o aura_son.o fini/lib/libavcodec.a fini/lib/libswresample.a fini/lib/libavutil.a
   nm -gU son.o | grep -v ' _aura_' && { echo "symboles visibles en trop"; exit 1; }
   libtool -static -o libSonAura.a son.o; cd ..
 }
