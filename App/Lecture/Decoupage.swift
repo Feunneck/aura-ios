@@ -3,8 +3,8 @@ import Foundation
 /// Présente un MKV téléchargé comme une vidéo HLS : la télé le lit par morceaux de quelques secondes, fabriqués à la demande.
 /// Les images ne sont pas retouchées. Seul un son que le Chromecast ne sait pas toujours lire (Dolby) est converti.
 final class Decoupage: @unchecked Sendable {
-    /// Convertit des paquets de son en AAC stéréo 48 kHz : (piste, paquets, premier échantillon du premier paquet, premier et dernier numéros d'image AAC voulus).
-    typealias Conversion = @Sendable (Matroska.Piste, [Data], Int64, Range<Int64>) -> [Data]?
+    /// Convertit des paquets de son en AAC stéréo 48 kHz : (piste, paquets avec leur premier échantillon, numéros des images AAC voulues).
+    typealias Conversion = @Sendable (Matroska.Piste, [(Data, Int64)], Range<Int64>) -> [Data]?
     private struct Son { let piste: Matroska.Piste, converti: Bool, nom: String, langue: String, origine: Int64, frequence: Int64 }
 
     private let mkv: Matroska
@@ -20,7 +20,7 @@ final class Decoupage: @unchecked Sendable {
 
     /// Son que le Chromecast lit partout, tel quel dans le MKV.
     static func sonCourant(_ c: String) -> Bool { c.hasPrefix("A_AAC") || c.hasPrefix("A_MPEG/L3") || c == "A_OPUS" || c == "A_VORBIS" }
-    static func convertible(_ c: String) -> Bool { c == "A_AC3" || c == "A_EAC3" || c.hasPrefix("A_MPEG/L3") }
+    static func convertible(_ c: String) -> Bool { ["A_AC3", "A_EAC3", "A_DTS", "A_TRUEHD", "A_MPEG/L2", "A_MPEG/L3", "A_FLAC", "A_OPUS", "A_VORBIS"].contains { c.hasPrefix($0) } }
 
     init?(_ m: Matroska, francais: Bool = true, conversion: @escaping Conversion) {
         guard let v = m.video, v.codec == "V_MPEG4/ISO/AVC" && v.prive.count > 6 || v.codec == "V_MPEGH/ISO/HEVC" && v.prive.count > 22 else { return nil }
@@ -162,8 +162,8 @@ final class Decoupage: @unchecked Sendable {
         func donnees(_ z: Range<Int>) -> Data { tete.isEmpty ? mkv.octets(z) : tete + mkv.octets(z) }
         var e: [Data] = [], debut = n0
         if s.converti {
-            guard let p = l.first else { return Boites.morceau(k + 1, base: UInt64(max(0, s.origine + n0 * 1024)), [], video: false) { _ in } }
-            guard let r = conversion(s.piste, l.map { donnees($0.1) }, Int64((p.0 * f).rounded()) - s.origine, n0..<n1) else {
+            guard !l.isEmpty else { return Boites.morceau(k + 1, base: UInt64(max(0, s.origine + n0 * 1024)), [], video: false) { _ in } }
+            guard let r = conversion(s.piste, l.map { (donnees($0.1), Int64(($0.0 * f).rounded()) - s.origine) }, n0..<n1) else {
                 // Un passage abîmé reste muet ; seul le tout premier morceau décide si ce son est lisible.
                 return k == 0 ? nil : Boites.morceau(k + 1, base: UInt64(max(0, s.origine + n0 * 1024)), [], video: false) { _ in }
             }

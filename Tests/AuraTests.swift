@@ -344,7 +344,6 @@ final class AuraTests: XCTestCase {
     func testSonDolbyPourLaTele() throws {
         let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv")), m = try XCTUnwrap(Matroska(u))
         let d = try XCTUnwrap(Decoupage(m, conversion: SonTele.conversion)); XCTAssertTrue(d.pret)
-        XCTAssertEqual(m.sons.map { SonTele.disposition(m.octets(premier(m, $0.numero)), 2).canaux }.prefix(2), [6, 6])
         for n in 0..<2 {
             var t = try XCTUnwrap(d.reponse("a\(n).mp4")).corps
             for k in 0..<d.nombre { t += try XCTUnwrap(d.reponse("a\(n)-\(k).m4s")).corps }
@@ -361,7 +360,6 @@ final class AuraTests: XCTestCase {
             XCTAssertEqual(debut, 3, accuracy: 0.03); XCTAssertGreaterThan(creux, 0.1); XCTAssertEqual(Double(nb) / r, 14, accuracy: 0.2)
         }
     }
-    private func premier(_ m: Matroska, _ n: Int) -> Range<Int> { var r = 0..<0; m.parcourir(m.reperes[0].groupe) { b, _ in if b.piste == n { r = b.images[0]; return false }; return true }; return r }
     /// Le même film, servi comme à la télé et lu par le lecteur d'Apple : image, deux langues, sous-titres, avance rapide.
     @MainActor func testMkvEnMorceaux() async throws {
         let u = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "film-dolby", withExtension: "mkv")), r = Relais(); defer { r.arreter() }

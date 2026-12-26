@@ -15,10 +15,11 @@ targets:
   Aura:
     type: application
     platform: iOS
-    sources: [App, Partage]
+    sources: [App, Partage, {path: Decodeur, excludes: ["*.sh"]}]
     dependencies:
       - {package: GoogleCast, product: GoogleCastDynamic}
       - {framework: Vendor/MobileVLCKit.xcframework, embed: true}
+      - {framework: Vendor/SonFFmpeg.xcframework, embed: false}
       - {target: AuraWidgets, embed: true}
     settings:
       base:
@@ -26,6 +27,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_ENTITLEMENTS: Aura.entitlements
+        SWIFT_OBJC_BRIDGING_HEADER: Decodeur/Aura-Bridging.h
+        EXCLUDED_ARCHS[sdk=iphonesimulator*]: x86_64
     info:
       path: App/Info.plist
       properties:

@@ -34,6 +34,15 @@ jobs:
           for l in d['AvailableLibraries']: l.pop('DebugSymbolsPath',None)
           plistlib.dump(d,open(p,'wb'))
           E
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: son
+        with:
+          path: Vendor/SonFFmpeg.xcframework
+          key: son-${{ hashFiles('Decodeur/ffmpeg.sh') }}
+      - name: Décodeur de son
+        if: steps.son.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: mkdir -p sortie && Decodeur/ffmpeg.sh 2>&1 | tail -40 | tee sortie/decodeur.txt
       - name: Préparer le projet
         run: |
           mkdir -p sortie
