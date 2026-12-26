@@ -55,6 +55,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     @ObservationIgnored private var courant: String?
     @ObservationIgnored private var tache: URLSessionDataTask?
     @ObservationIgnored private var attendus: [String: Int64] = [:]
+    @ObservationIgnored private var confiees: [String: URLSessionTask] = [:]
     @ObservationIgnored private var tour = 0
     @ObservationIgnored private var essais = 0
     @ObservationIgnored private var essaisFond = 0
@@ -87,7 +88,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
         vive = ecrivain.session(c)
         Task {
             // Une tâche d'une version d'avant ne porte que l'identifiant : elle est refaite.
-            for t in await fond.allTasks { if let n = t.taskDescription, let m = Self.lire(n), trouver(m.id) != nil, courant == nil || courant == m.id { courant = m.id; attendus[n] = 0 } else { t.cancel() } }
+            for t in await fond.allTasks { if let n = t.taskDescription, let m = Self.lire(n), trouver(m.id) != nil, courant == nil || courant == m.id { courant = m.id; attendus[n] = 0; confiees[n] = t } else { t.cancel() } }
             for x in liste where x.etat == .encours && x.id != courant { changer(x.id) { $0.etat = .attente } }
             for x in liste where x.etat == .fini && !FileManager.default.fileExists(atPath: fichier(x).path) { changer(x.id) { $0.etat = .erreur; $0.motif = "Fichier disparu"; $0.octets = 0 } }
             // Laisse arriver ce qu'iOS a fini sans l'appli avant de relancer la file.
@@ -172,7 +173,8 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func arreter() {
         tour += 1; vitesse = nil; essais = 0
         if let t = tache { ecrivain.lacher(t); t.cancel(); tache = nil }
-        if !attendus.isEmpty { attendus = [:]; fond.getAllTasks { l in for t in l { t.cancel() } } }
+        // Une par une : un « tout arrêter » asynchrone emporterait aussi les suivantes.
+        attendus = [:]; for t in confiees.values { t.cancel() }; confiees = [:]
         if let x = courant.flatMap(trouver) { changer(x.id) { $0.octets = surDisque(x) } }
         courant = nil
     }
@@ -295,7 +297,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     private func confier(_ x: Telecharge, _ u: URL) {
         func tache(_ plage: String?, _ a: Int64, _ b: Int64) {
             let t = fond.downloadTask(with: requete(u, plage)), n = "\(x.id)|\(a)|\(b)"
-            t.taskDescription = n; attendus[n] = 0; t.resume()
+            t.taskDescription = n; attendus[n] = 0; confiees[n] = t; t.resume()
         }
         guard x.plage == true, x.total > 0 else { tache(nil, 0, -1); return }
         var n = Self.taille(partie(x))
@@ -307,7 +309,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     nonisolated func urlSession(_ s: URLSession, downloadTask t: URLSessionDownloadTask, didWriteData n: Int64, totalBytesWritten fait: Int64, totalBytesExpectedToWrite total: Int64) {
         MainActor.assumeIsolated {
-            guard let k = t.taskDescription, attendus[k] != nil, let m = Self.lire(k), let i = liste.firstIndex(where: { $0.id == m.id }) else { return }
+            guard let k = t.taskDescription, confiees[k]?.taskIdentifier == t.taskIdentifier, attendus[k] != nil, let m = Self.lire(k), let i = liste.firstIndex(where: { $0.id == m.id }) else { return }
             attendus[k] = fait; mesure.octets += n
             let h = Self.temps, dt = h - mesure.depuis
             guard dt >= 1 else { return }
@@ -332,7 +334,7 @@ final class Telechargements: NSObject, URLSessionDownloadDelegate {
     }
     nonisolated func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) {
         MainActor.assumeIsolated {
-            guard let k = t.taskDescription, let m = Self.lire(k), attendus.removeValue(forKey: k) != nil, courant == m.id, let x = trouver(m.id) else { return }
+            guard let k = t.taskDescription, let m = Self.lire(k), confiees[k]?.taskIdentifier == t.taskIdentifier, confiees.removeValue(forKey: k) != nil, attendus.removeValue(forKey: k) != nil, courant == m.id, let x = trouver(m.id) else { return }
             if complet(x) { essaisFond = 0; finir(x); return }
             changer(x.id) { $0.octets = surDisque(x) }
             guard attendus.isEmpty else { return }
