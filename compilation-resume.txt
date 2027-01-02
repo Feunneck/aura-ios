@@ -1,0 +1,2 @@
+2:    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild -project Lucarne.xcodeproj -scheme Lucarne -clonedSourcePackagesDirPath paquets -configuration Release -sdk iphoneos -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO CURRENT_PROJECT_VERSION=121 GOOGLE_ID=*** GOOGLE_SECRET=*** build
+1457:** BUILD SUCCEEDED **

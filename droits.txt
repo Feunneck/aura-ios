@@ -1,0 +1,6 @@
+Executable=/Users/runner/work/Lucarne-IPTV/Lucarne-IPTV/Payload/Lucarne.app/PlugIns/LucarneWidgets.appex/LucarneWidgets
+[Dict]
+	[Key] com.apple.security.application-groups
+	[Value]
+		[Array]
+			[String] group.io.aura.lecteur
